@@ -1,0 +1,80 @@
+<div style="min-height: calc(100vh - 120px); display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;">
+  <div class="card" style="width: 100%; max-width: 440px; box-shadow: var(--shadow-lg);">
+    <div class="card-header" style="flex-direction: column; align-items: flex-start; gap: 0.35rem; padding: 1.75rem 1.75rem 1.25rem 1.75rem;">
+      <div style="display: flex; align-items: center; gap: 0.65rem;">
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--primary-600); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px;">
+          WP
+        </div>
+        <div style="font-size: 1.25rem; font-weight: 700; color: var(--text-primary);">WPFleet Sign In</div>
+      </div>
+      <div class="card-subtitle">WordPress Fleet Management & Orchestration</div>
+    </div>
+
+    <div class="card-body" style="padding: 1.5rem 1.75rem;">
+      <div id="login-alert" style="margin-bottom: 1.25rem; display: none;"></div>
+
+      <form id="login-form" autocomplete="on">
+        <div class="form-group" style="margin-bottom: 1.15rem;">
+          <label class="form-label" for="login-username">Username <span class="required">*</span></label>
+          <input
+            type="text"
+            id="login-username"
+            name="username"
+            class="form-input"
+            placeholder="e.g. admin"
+            required
+            autocomplete="username"
+            autofocus
+          />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1.15rem;">
+          <label class="form-label" for="login-password">Password <span class="required">*</span></label>
+          <input
+            type="password"
+            id="login-password"
+            name="password"
+            class="form-input"
+            placeholder="••••••••••••"
+            required
+            autocomplete="current-password"
+          />
+        </div>
+
+        <!-- Optional MFA / TOTP field container (hidden by default, toggled if challenge returned or user has MFA) -->
+        <div class="form-group" id="mfa-group" style="margin-bottom: 1.25rem; display: none;">
+          <label class="form-label" for="login-mfa">Authenticator / TOTP Code (6 digits)</label>
+          <input
+            type="text"
+            id="login-mfa"
+            name="mfa_code"
+            class="form-input font-mono"
+            placeholder="123456"
+            maxlength="6"
+            pattern="[0-9]{6}"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+          />
+          <div class="form-help">Enter the 6-digit code from your authenticator app</div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem;">
+          <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 12.5px; color: var(--text-secondary); cursor: pointer;">
+            <input type="checkbox" id="toggle-mfa-field" />
+            <span>Enter MFA Code</span>
+          </label>
+          <a href="#/setup" style="font-size: 12px; color: var(--text-muted);">Workspace Setup</a>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.7rem;">
+          <span id="login-btn-text">Sign In to Dashboard</span>
+          <span id="login-btn-spinner" class="spinner" style="display: none;"></span>
+        </button>
+      </form>
+    </div>
+
+    <div class="card-footer" style="justify-content: center; font-size: 12px; color: var(--text-muted);">
+      <span>Session token is held securely in-memory only.</span>
+    </div>
+  </div>
+</div>

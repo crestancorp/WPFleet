@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet — WordPress Fleet Management & Orchestration</title>
+  <meta name="description" content="Autonomous discovery, health monitoring, drift detection, and deployment orchestration for enterprise WordPress fleets on AWS." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a href="#/" class="brand-logo">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+          <span>WPFleet</span>
+        </a>
+        <span class="brand-badge">AWS</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <!-- Overview Group -->
+        <div>
+          <div class="nav-group-title">Overview</div>
+          <ul class="nav-links">
+            <li>
+              <a href="#/" class="nav-link active">
+                <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                <span>Dashboard</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/setup" class="nav-link">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                <span>Workspace Setup</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Fleet Inventory -->
+        <div>
+          <div class="nav-group-title">Fleet & Infrastructure</div>
+          <ul class="nav-links">
+            <li>
+              <a href="#/instances" class="nav-link">
+                <svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                <span>EC2 Instances</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/sites" class="nav-link">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                <span>WordPress Sites</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/topology" class="nav-link">
+                <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+                <span>Topology & Drift</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Operations -->
+        <div>
+          <div class="nav-group-title">Operations</div>
+          <ul class="nav-links">
+            <li>
+              <a href="#/scans" class="nav-link">
+                <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                <span>Security Scans</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/backups" class="nav-link">
+                <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Backups</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/promotions" class="nav-link">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                <span>Promotions</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <!-- System -->
+        <div>
+          <div class="nav-group-title">System</div>
+          <ul class="nav-links">
+            <li>
+              <a href="#/jobs" class="nav-link">
+                <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                <span>Job Engine</span>
+              </a>
+            </li>
+            <li>
+              <a href="#/audit" class="nav-link">
+                <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                <span>Audit Log</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="workspace-badge">
+          <span>REGION</span>
+          <span id="workspace-info-badge">us-west-2</span>
+        </div>
+        <div style="font-size: 11px;">WPFleet Management v0.1.0</div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Top Navbar -->
+      <header class="top-header" id="top-navbar">
+        <div class="header-left">
+          <button type="button" id="sidebar-toggle-btn" class="btn btn-outline btn-sm" style="display: none;">☰</button>
+          <div>
+            <div class="page-title" id="header-page-title">Dashboard Overview</div>
+            <div class="header-breadcrumbs" id="header-breadcrumbs">
+              <span>WPFleet</span> <span>/</span> <strong>Dashboard</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">🌙 Dark</button>
+          
+          <div class="user-menu">
+            <div id="header-user-badge">
+              <span class="badge badge-neutral"><span class="badge-dot"></span>Guest</span>
+            </div>
+            <button type="button" id="btn-auth-action" class="btn btn-secondary btn-sm">Sign In</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Injection Area -->
+      <main class="content-container">
+        <div id="app-content">
+          <!-- Views loaded dynamically by router in app.js -->
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Global Toast Notifications Container -->
+  <div id="toast-container"></div>
+
+  <!-- Global Modal Dialog Container -->
+  <div id="modal-container"></div>
+
+  <!-- Application Scripts -->
+  <script src="/js/api.js"></script>
+  <script src="/js/components.js"></script>
+  <script src="/js/dashboard.js"></script>
+  <script src="/js/instances.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

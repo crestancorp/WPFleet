@@ -1,0 +1,147 @@
+<div class="content-inner">
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+    <div>
+      <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text-primary);">Workspace Configuration</h2>
+      <div style="font-size: 13px; color: var(--text-secondary);">
+        Configure AWS account credentials scope, target region, ALB identifiers, and backup storage.
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+      <button type="button" id="btn-test-connectivity" class="btn btn-outline">
+        <span>⚡ Test AWS Connectivity</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="setup-alert-container"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <span>AWS Infrastructure Settings</span>
+      </div>
+      <span class="badge badge-info"><span class="badge-dot"></span>Workspace Scope</span>
+    </div>
+
+    <div class="card-body">
+      <form id="workspace-setup-form">
+        <div style="margin-bottom: 1.5rem;">
+          <h4 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.4rem;">
+            1. AWS Account & Region
+          </h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="setup-aws-account-id">
+                AWS Account ID <span class="required">*</span>
+              </label>
+              <input
+                type="text"
+                id="setup-aws-account-id"
+                name="aws_account_id"
+                class="form-input font-mono"
+                placeholder="e.g. 123456789012"
+                pattern="[0-9]{12}"
+                maxlength="12"
+                required
+              />
+              <div class="form-help">12-digit AWS account identifier</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="setup-aws-region">
+                AWS Region <span class="required">*</span>
+              </label>
+              <select id="setup-aws-region" name="aws_region" class="form-select font-mono" required>
+                <option value="us-west-2" selected>us-west-2 (Oregon)</option>
+                <option value="us-west-1">us-west-1 (N. California)</option>
+                <option value="us-east-1">us-east-1 (N. Virginia)</option>
+                <option value="us-east-2">us-east-2 (Ohio)</option>
+              </select>
+              <div class="form-help">Primary AWS region hosting WordPress EC2 instances</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="setup-account-alias">Account Alias</label>
+              <input
+                type="text"
+                id="setup-account-alias"
+                name="account_alias"
+                class="form-input"
+                placeholder="e.g. QI Production Fleet"
+              />
+              <div class="form-help">Friendly display label for this workspace</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+          <h4 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.4rem;">
+            2. Application Load Balancers (ALBs)
+          </h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="setup-dev-alb-arn">Dev ALB ARN</label>
+              <input
+                type="text"
+                id="setup-dev-alb-arn"
+                name="dev_alb_arn"
+                class="form-input font-mono"
+                placeholder="arn:aws:elasticloadbalancing:us-west-2:123456789012:loadbalancer/app/dev-alb/..."
+              />
+              <div class="form-help">ALB ARN serving development WordPress sites</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="setup-prod-alb-arn">Prod ALB ARN</label>
+              <input
+                type="text"
+                id="setup-prod-alb-arn"
+                name="prod_alb_arn"
+                class="form-input font-mono"
+                placeholder="arn:aws:elasticloadbalancing:us-west-2:123456789012:loadbalancer/app/prod-alb/..."
+              />
+              <div class="form-help">ALB ARN serving production WordPress sites</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+          <h4 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.4rem;">
+            3. Backup & Storage
+          </h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="setup-backup-s3-bucket">Backup S3 Bucket</label>
+              <input
+                type="text"
+                id="setup-backup-s3-bucket"
+                name="backup_s3_bucket"
+                class="form-input font-mono"
+                placeholder="e.g. wpfleet-backups-us-west-2-123456789012"
+              />
+              <div class="form-help">Target S3 bucket for file and database snapshot archives</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" onclick="window.location.hash='#/'">Cancel</button>
+          <button type="submit" id="btn-save-workspace" class="btn btn-primary">
+            <span>Save Workspace Configuration</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="connectivity-results-container" style="display: none; margin-top: 1rem;">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">AWS API Connectivity Diagnostics</div>
+        <span id="connectivity-status-badge"></span>
+      </div>
+      <div class="card-body" id="connectivity-results-body">
+      </div>
+    </div>
+  </div>
+</div>
