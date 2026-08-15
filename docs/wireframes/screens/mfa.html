@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — MFA Challenge</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .auth-brand { display: flex; align-items: center; gap: var(--space-3); justify-content: center; margin-bottom: var(--space-2); font-size: 20px; font-weight: 700; }
+    .auth-sub { text-align: center; color: var(--text-muted); font-size: 13px; margin-bottom: var(--space-6); }
+    .totp-input {
+      width: 100%;
+      padding: var(--space-4);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0.42em;
+      text-align: center;
+      text-indent: 0.42em;
+    }
+    .totp-input:focus-visible { outline: 3px solid var(--primary-focus); border-color: var(--primary-600); }
+    .totp-input.is-bad { border-color: var(--status-danger-dot); }
+    .totp-input:disabled { background: var(--bg-surface-alt); color: var(--text-muted); }
+    .auth-actions { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
+    .auth-actions .wf-btn { flex: 1; justify-content: center; }
+    .attempt-meter { display: flex; gap: var(--space-1); justify-content: center; margin-top: var(--space-4); }
+    .attempt-meter i { width: 26px; height: 4px; border-radius: var(--radius-full); background: var(--bg-surface-hover); }
+    .attempt-meter i.is-used { background: var(--status-danger-dot); }
+    .variant-bar { display: flex; gap: var(--space-2); justify-content: center; margin-bottom: var(--space-4); flex-wrap: wrap; }
+    .variant-bar button.is-on { background: var(--primary-600); border-color: var(--primary-600); color: var(--text-inverse); }
+  </style>
+</head>
+<body data-screen="mfa">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    const DATA = {
+      operator: 'aq-operator',
+      code_length: 6,
+      lockout_minutes: 15,
+      lockout_threshold: 5,
+      invalid_message: 'Invalid or expired code',
+      locked_message: 'Invalid username or password',
+      attempts_used: { default: 0, invalid: 3, locked: 5 },
+      locked_until_utc: '2026-08-15T15:42:00+00:00',
+      client_ip: '132.239.14.208',
+    };
+
+    let variant = 'default';
+
+    function variantBar() {
+      const options = [
+        { key: 'default', label: 'Awaiting code' },
+        { key: 'invalid', label: 'Invalid code' },
+        { key: 'locked', label: 'Locked out' },
+      ];
+      return '<div class="variant-bar">' + options.map(function (o) {
+        return '<button type="button" class="wf-btn wf-btn-sm' + (variant === o.key ? ' is-on' : '') +
+          '" data-variant="' + o.key + '">' + o.label + '</button>';
+      }).join('') + '</div>';
+    }
+
+    function attemptMeter(used) {
+      let html = '<div class="attempt-meter" title="' + used + ' of ' + DATA.lockout_threshold + ' attempts used">';
+      for (let i = 0; i < DATA.lockout_threshold; i += 1) {
+        html += '<i class="' + (i < used ? 'is-used' : '') + '"></i>';
+      }
+      return html + '</div>';
+    }
+
+    function renderMfa() {
+      const locked = variant === 'locked';
+      const bad = variant === 'invalid';
+      const used = DATA.attempts_used[variant];
+
+      let banner = '';
+      if (bad) {
+        banner = WF.alert('<strong>' + DATA.invalid_message + '.</strong> Codes are valid for 30 seconds. ' +
+          'Check that the authenticator clock is in sync, then try the next code.', 'danger', false);
+      } else if (locked) {
+        banner = WF.alert('<strong>' + DATA.locked_message + '</strong>', 'danger', false);
+      }
+
+      return '' +
+        variantBar() +
+        '<div class="wf-auth-card">' +
+          '<div class="auth-brand">' + WF.icon('shield', 24) + '<span>Two-factor</span></div>' +
+          '<div class="auth-sub">Enter the code from your authenticator app</div>' +
+          banner +
+          '<form onsubmit="event.preventDefault(); window.location.href = \'dashboard.html\';">' +
+            '<label class="wf-filter-label" for="totp">' + DATA.code_length + '-digit code</label>' +
+            '<input class="totp-input' + (bad ? ' is-bad' : '') + '" id="totp" type="text" ' +
+              'inputmode="numeric" autocomplete="one-time-code" maxlength="' + DATA.code_length + '" ' +
+              'placeholder="000000" value="' + (bad ? '481920' : '') + '"' + (locked ? ' disabled' : '') + ' />' +
+            attemptMeter(used) +
+            '<div class="auth-actions">' +
+              '<button type="button" class="wf-btn wf-btn-secondary" ' +
+                'onclick="window.location.href = \'login.html\'">Back</button>' +
+              '<button type="submit" class="wf-btn wf-btn-primary"' + (locked ? ' disabled' : '') + '>Verify</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>' +
+
+        (locked
+          ? WF.annotation('<strong>Lockout state.</strong> ' + DATA.lockout_threshold + ' consecutive failures locked ' +
+              '<code>' + DATA.operator + '</code> until <code>' + DATA.locked_until_utc + '</code> — ' + DATA.lockout_minutes +
+              ' minutes. The Verify control is disabled here only because the session is already known to be locked; the ' +
+              '<em>server</em> rejects the request regardless of what this screen does. Note the banner reuses the generic ' +
+              'sign-in string, not a lockout-specific one, for the same reason as <a href="login.html">login.html</a>.')
+          : '') +
+
+        WF.annotation('<strong>A wrong TOTP code counts toward the same 5-failure lockout as a wrong password.</strong> ' +
+          'The counter is cleared only on a complete authentication — password <em>and</em> code — so an attacker who already ' +
+          'holds the password cannot reset the budget by re-entering it between code guesses.') +
+
+        WF.annotation('Every verification is audited: <code>auth.mfa_challenge_issued</code> when this screen is reached, then ' +
+          '<code>auth.mfa_verify</code> or <code>auth.mfa_verify_failed</code>, each with the client IP (<code>' +
+          DATA.client_ip + '</code>) taken from <code>X-Forwarded-For</code>. <strong>No TOTP secret and no issued token ever ' +
+          'reaches an audit column.</strong>') +
+
+        WF.annotation('The JWT is issued only after this step succeeds, and is held <strong>in memory only</strong> — never ' +
+          '<code>localStorage</code>. MFA is required for production actions; see the approval gate on ' +
+          '<a href="promotion-review.html">promotion-review.html</a>, which re-prompts for a code at approval time even ' +
+          'though the operator is already signed in.');
+    }
+
+    WF.initScreen({
+      active: null,
+      layout: 'centered',
+      title: 'Two-factor Challenge',
+      empty: {
+        icon: 'shield',
+        title: 'MFA is not enrolled for this account',
+        message: 'This account has no TOTP secret yet. Enrolment happens once, at first sign-in, and the secret is shown exactly once.',
+        actionLabel: 'Begin enrolment',
+      },
+      errorDetail: 'POST /api/auth/mfa/verify returned 500. The challenge was neither accepted nor counted as a failure.',
+      render: renderMfa,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-variant]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            variant = btn.dataset.variant;
+            WF.setState('default');
+          });
+        });
+      },
+    });
+  </script>
+</body>
+</html>

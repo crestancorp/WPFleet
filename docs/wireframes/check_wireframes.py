@@ -62,6 +62,16 @@ CSS_VALUE = re.compile(r":[^;{}\"'\n<>]*")
 # Colour functions are equally off-limits outside tokens.css.
 COLOUR_FUNC = re.compile(r"\b(?:rgba?|hsla?)\s*\(", re.IGNORECASE)
 
+# Screens build most of their markup as JavaScript strings, so an href to a
+# sibling screen never reaches the HTML parser. These find the static ones
+# anyway: href="sites.html" inside a JS string, and window.location.href
+# assignments. A concatenated expression cannot match, because the captured
+# text has to end in .html with no quote in between.
+JS_LINKS = (
+    re.compile(r"""href=\\?['"]([^'"\\]+\.html)"""),
+    re.compile(r"""location\.href\s*=\s*\\?['"]([^'"\\]+\.html)"""),
+)
+
 
 def literal_colours(text: str) -> list[str]:
     """Every literal colour sitting in a CSS value in `text`, deduplicated."""
@@ -276,6 +286,29 @@ def main() -> int:
             not undefined,
             "every var(--token) used in the prototype is defined in tokens.css",
             "undefined: " + ", ".join(undefined),
+        )
+
+    # ---- links written as JavaScript strings ----------------------------
+    # Opt-in, because mid-sprint a screen legitimately links a screen that a
+    # later task has not created yet. T15 turns it into a hard gate.
+    js_dead: list[str] = []
+    for path in html_files + (sorted(ASSETS.glob("*.js")) if ASSETS.is_dir() else []):
+        text = path.read_text(encoding="utf-8")
+        for pattern in JS_LINKS:
+            for target in pattern.findall(text):
+                if not is_external(target) and not resolves(path, target):
+                    js_dead.append(f"{rel(path)} -> {target}")
+    js_dead = sorted(set(js_dead))
+    if args.strict_nav:
+        report.check(
+            not js_dead,
+            "no dead .html links inside JavaScript strings",
+            "dead: " + ", ".join(js_dead),
+        )
+    elif js_dead:
+        report.info(
+            f"{len(js_dead)} .html link(s) in JS strings do not resolve yet "
+            f"(screens not built): {', '.join(js_dead)}"
         )
 
     # ---- nav route coverage ---------------------------------------------

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Sign In</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .auth-brand { display: flex; align-items: center; gap: var(--space-3); justify-content: center; margin-bottom: var(--space-2); font-size: 20px; font-weight: 700; }
+    .auth-sub { text-align: center; color: var(--text-muted); font-size: 13px; margin-bottom: var(--space-6); }
+    .auth-field { margin-bottom: var(--space-4); }
+    .auth-field label { display: block; margin-bottom: var(--space-1); font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+    .auth-submit { width: 100%; justify-content: center; margin-top: var(--space-2); }
+    .auth-foot { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12px; text-align: center; }
+    .variant-bar { display: flex; gap: var(--space-2); justify-content: center; margin-bottom: var(--space-4); flex-wrap: wrap; }
+    .variant-bar button.is-on { background: var(--primary-600); border-color: var(--primary-600); color: var(--text-inverse); }
+  </style>
+</head>
+<body data-screen="login">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // The generic failure string below is the one the app actually returns
+    // from POST /api/auth/login. It is deliberately identical for a wrong
+    // password, an unknown username and a locked account (R10) so the
+    // endpoint never confirms whether an account exists or is locked.
+    const DATA = {
+      generic_failure: 'Invalid username or password',
+      lockout_minutes: 15,
+      lockout_threshold: 5,
+      last_attempt_ip: '132.239.14.208',
+      operator: 'aq-operator',
+    };
+
+    let variant = 'default';
+
+    function variantBar() {
+      const options = [
+        { key: 'default', label: 'Sign in' },
+        { key: 'error', label: 'Rejected credentials' },
+        { key: 'locked', label: 'Locked account' },
+      ];
+      return '<div class="variant-bar">' + options.map(function (o) {
+        return '<button type="button" class="wf-btn wf-btn-sm' + (variant === o.key ? ' is-on' : '') +
+          '" data-variant="' + o.key + '">' + o.label + '</button>';
+      }).join('') + '</div>';
+    }
+
+    function renderLogin() {
+      let banner = '';
+      if (variant === 'error') {
+        banner = WF.alert('<strong>' + DATA.generic_failure + '</strong>', 'danger', false);
+      } else if (variant === 'locked') {
+        // Same string. That is the point.
+        banner = WF.alert('<strong>' + DATA.generic_failure + '</strong>', 'danger', false);
+      }
+
+      return '' +
+        variantBar() +
+        '<div class="wf-auth-card">' +
+          '<div class="auth-brand">' + WF.icon('layers', 24) + '<span>WPFleet</span></div>' +
+          '<div class="auth-sub">WordPress Fleet Management &amp; Orchestration</div>' +
+          banner +
+          '<form onsubmit="event.preventDefault(); window.location.href = \'mfa.html\';">' +
+            '<div class="auth-field">' +
+              '<label for="login-user">Username</label>' +
+              '<input class="wf-input" id="login-user" type="text" autocomplete="username" value="' +
+                (variant === 'default' ? '' : DATA.operator) + '" placeholder="operator username" />' +
+            '</div>' +
+            '<div class="auth-field">' +
+              '<label for="login-pass">Password</label>' +
+              '<input class="wf-input" id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••••••" />' +
+            '</div>' +
+            '<button type="submit" class="wf-btn wf-btn-primary auth-submit">Sign In</button>' +
+          '</form>' +
+          '<div class="auth-foot">Local account with TOTP MFA. There is no self-service password reset — ' +
+            'an administrator runs <code>scripts/create_user.py</code>.</div>' +
+        '</div>' +
+
+        (variant === 'locked'
+          ? WF.annotation('This is the <strong>locked-account</strong> variant, and the visible response is byte-identical to the ' +
+              'wrong-password variant above. After <strong>' + DATA.lockout_threshold + ' consecutive failures</strong> the account is ' +
+              'locked for <strong>' + DATA.lockout_minutes + ' minutes</strong> and the correct password is rejected too — but the ' +
+              'screen must not say so, or it becomes an account-existence and lock-state oracle. The operator learns the real reason ' +
+              'from the audit log (<code>auth.login_locked</code>), not from this page.')
+          : '') +
+
+        WF.annotation('One message, <code>' + DATA.generic_failure + '</code>, covers <strong>all three</strong> failure causes: ' +
+          'wrong password, unknown username, and locked account. No variant of this screen may ever distinguish them.') +
+
+        WF.annotation('The JWT is held <strong>in memory only</strong>. It is never written to <code>localStorage</code>, ' +
+          '<code>sessionStorage</code>, or a non-httpOnly cookie, so a reload signs the operator out. That is intended.') +
+
+        WF.annotation('Every attempt is audited with the client IP resolved from <code>X-Forwarded-For</code> — the app sits behind ' +
+          'the production ALB, so <code>request.client.host</code> is the load balancer, not the operator. Success writes ' +
+          '<code>auth.login</code>; failure writes <code>auth.login_failed</code> with the attempted username as the actor, so a ' +
+          'brute-force sweep across usernames is visible in the trail. Last recorded attempt: <code>' + DATA.last_attempt_ip + '</code>.') +
+
+        WF.annotation('<strong>' + DATA.lockout_threshold + ' consecutive failures lock the account for ' + DATA.lockout_minutes +
+          ' minutes.</strong> A wrong TOTP code counts toward the same threshold, and the counter is cleared only on a ' +
+          '<em>complete</em> authentication — clearing it on a correct password alone would let an attacker who already had the ' +
+          'password retry codes forever.');
+    }
+
+    WF.initScreen({
+      active: null,
+      layout: 'centered',
+      title: 'Sign In',
+      empty: {
+        icon: 'lock',
+        title: 'No operator accounts exist yet',
+        message: 'This workspace has no users. An administrator must create the first account on the management host with scripts/create_user.py before anyone can sign in.',
+        actionLabel: 'View the bootstrap instructions',
+      },
+      errorDetail: 'POST /api/auth/login did not respond. The management service may be down.',
+      render: renderLogin,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-variant]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            variant = btn.dataset.variant;
+            WF.setState('default');
+          });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
