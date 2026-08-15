@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Backups &amp; Restore</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .s3key { font-family: var(--font-mono); font-size: 11px; word-break: break-all; }
+    .sum { font-family: var(--font-mono); font-size: 11px; }
+    .overwrite {
+      border: 2px solid var(--severity-critical-border);
+      border-left: 6px solid var(--severity-critical-dot);
+      border-radius: var(--radius-md);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+      padding: var(--space-4);
+      margin-bottom: var(--space-4);
+    }
+    .overwrite dt { color: inherit; opacity: 0.85; }
+    .overwrite dd { color: inherit; font-family: var(--font-mono); font-size: 12px; }
+    .rollback-note {
+      border: 1px solid var(--status-success-border);
+      border-left: 4px solid var(--status-success-dot);
+      border-radius: var(--radius-sm);
+      background: var(--status-success-bg);
+      color: var(--status-success-text);
+      padding: var(--space-3) var(--space-4);
+      font-size: 12.5px;
+    }
+    .typed-confirm { margin-top: var(--space-4); }
+    .blocked-reason {
+      display: flex; gap: var(--space-3); align-items: flex-start;
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--severity-critical-border);
+      border-radius: var(--radius-sm);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body data-screen="backups">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // One backup deliberately fails checksum verification, so the disabled
+    // Restore path with a stated reason is visible.
+    const SITE = {
+      site_slug: 'som-neurology-prod',
+      doc_root: '/var/www/vhosts/som-neurology-prod/htdocs',
+      db_name: 'som_neurology_prod',
+      db_host: 'proddb.qiaws.edu',
+      instance: 'wp-prod-shared-01',
+      bucket: 's3://ucsdh-wpfleet-backups',
+    };
+
+    const BACKUPS = [
+      { id: 'BK-2026-0912', when: '2026-08-15T02:00:11+00:00', type: 'both', size: '3.14 GB',
+        s3_key: 'som-neurology-prod/2026-08-15T02-00-11Z/both.tar.zst',
+        checksum: 'sha256:9f2ac41b7e08…d3a1', status: 'completed', verified: true, verified_at: '2026-08-15T02:11:40+00:00' },
+
+      { id: 'BK-2026-0901', when: '2026-08-14T02:00:09+00:00', type: 'both', size: '3.12 GB',
+        s3_key: 'som-neurology-prod/2026-08-14T02-00-09Z/both.tar.zst',
+        checksum: 'sha256:11c7d0be4a92…7f60', status: 'completed', verified: false, verified_at: null,
+        checksum_mismatch: true,
+        mismatch_detail: 'Stored manifest sha256 11c7d0be4a92…7f60; re-read from S3 gives 4e19b7a2c85f…20dd. The object was truncated at 2.87 GB, most likely a failed multipart upload. This archive cannot be trusted.' },
+
+      { id: 'BK-2026-0888', when: '2026-08-13T02:00:14+00:00', type: 'both', size: '3.11 GB',
+        s3_key: 'som-neurology-prod/2026-08-13T02-00-14Z/both.tar.zst',
+        checksum: 'sha256:5a3e88f1029c…b412', status: 'completed', verified: true, verified_at: '2026-08-13T02:10:55+00:00' },
+
+      { id: 'BK-2026-0877', when: '2026-08-12T14:41:02+00:00', type: 'database', size: '412 MB',
+        s3_key: 'som-neurology-prod/2026-08-12T14-41-02Z/database.sql.zst',
+        checksum: 'sha256:c04b7719ae35…9e2f', status: 'completed', verified: true, verified_at: '2026-08-12T14:43:19+00:00' },
+
+      { id: 'BK-2026-0871', when: '2026-08-12T09:15:33+00:00', type: 'files', size: '2.71 GB',
+        s3_key: 'som-neurology-prod/2026-08-12T09-15-33Z/files.tar.zst',
+        checksum: 'sha256:7d81a0e3f4b6…1c8a', status: 'completed', verified: true, verified_at: '2026-08-12T09:22:07+00:00' },
+
+      { id: 'BK-2026-0864', when: '2026-08-11T02:00:07+00:00', type: 'both', size: '—',
+        s3_key: 'som-neurology-prod/2026-08-11T02-00-07Z/', checksum: '—',
+        status: 'failed', verified: false, verified_at: null,
+        mismatch_detail: 'mysqldump exited 2: Lost connection to MySQL server during query. No object was written.' },
+    ];
+
+    let restoreTarget = BACKUPS[0];
+
+    function restoreModalBody(b) {
+      if (b.checksum_mismatch) {
+        return '<div class="blocked-reason">' + WF.icon('alert', 20) +
+          '<div><strong>Restore is disabled for this backup — checksum verification failed.</strong>' +
+          '<div style="margin-top: var(--space-2)">' + WF.escapeHtml(b.mismatch_detail) + '</div></div></div>' +
+          WF.annotation('<strong>Checksums are verified before anything is touched, not after.</strong> A restore that ' +
+            'streamed a truncated archive over a live document root would destroy the site and leave nothing to roll back ' +
+            'to that is any better. Verification failing is the mechanism working, and the only path forward is a different ' +
+            'backup — there is no override on this control.');
+      }
+
+      return '<div class="overwrite">' +
+          '<div style="font-weight:800; margin-bottom: var(--space-3)">This will overwrite live production data</div>' +
+          '<dl class="wf-dl">' +
+            '<dt>Target site</dt><dd>' + SITE.site_slug + '</dd>' +
+            '<dt>Instance</dt><dd>' + SITE.instance + '</dd>' +
+            '<dt>Document root</dt><dd>' + SITE.doc_root + '</dd>' +
+            '<dt>Database</dt><dd>' + SITE.db_name + ' on ' + SITE.db_host + '</dd>' +
+            '<dt>Restoring</dt><dd>' + b.id + ' (' + b.type + ', ' + b.size + ', ' + b.when + ')</dd>' +
+          '</dl>' +
+        '</div>' +
+
+        '<div class="rollback-note">' +
+          '<strong>A rollback backup of the current state is taken first.</strong> Before a single file is written, the ' +
+          'live document root and database are captured to<br />' +
+          '<span class="s3key">' + SITE.bucket + '/' + SITE.site_slug + '/rollback/&lt;timestamp&gt;/both.tar.zst</span><br />' +
+          'and its checksum verified. If that pre-backup fails, the restore does not start.' +
+        '</div>' +
+
+        '<dl class="wf-dl" style="margin-top: var(--space-4)">' +
+          '<dt>Source object</dt><dd class="s3key">' + SITE.bucket + '/' + b.s3_key + '</dd>' +
+          '<dt>Checksum</dt><dd class="sum">' + b.checksum + ' ' + WF.statusBadge('verified', 'verified ' + b.verified_at) + '</dd>' +
+        '</dl>' +
+
+        '<div class="typed-confirm">' +
+          '<label class="wf-filter-label" for="typed">Type <code>' + SITE.site_slug + '</code> to enable Restore</label>' +
+          '<input class="wf-input" id="typed" placeholder="' + SITE.site_slug + '" autocomplete="off" />' +
+        '</div>' +
+
+        WF.annotation('<strong>The database password never appears in a command line.</strong> The SSM restore script ' +
+          'fetches it from Secrets Manager using the target instance role and passes it through a ' +
+          '<code>--defaults-extra-file</code>, so it is absent from <code>ps</code>, from the SSM command document, and ' +
+          'from the job log. Every job log is also run through the secret-redaction filter before it is stored.');
+    }
+
+    /* The typed confirmation is the only thing that arms the Restore button.
+       Rebound every time the modal body is re-rendered for a new backup. */
+    function wireTypedConfirm() {
+      const confirmBtn = document.querySelector('[data-confirm-for="modal-restore"]');
+      const typed = document.getElementById('typed');
+      if (!confirmBtn) return;
+      if (!typed) { confirmBtn.disabled = true; return; }
+      confirmBtn.disabled = true;
+      typed.addEventListener('input', function () {
+        confirmBtn.disabled = typed.value.trim() !== SITE.site_slug;
+      });
+    }
+
+    function renderBackups() {
+      return '' +
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-site', label: 'Site', type: 'select', value: SITE.site_slug,
+              options: ['som-neurology-prod', 'neuro-prod', 'cardiology-prod', 'oncology-prod'] },
+            { id: 'f-type', label: 'Backup type', type: 'select', options: ['all', 'files', 'database', 'both'] },
+          ]) +
+        '</div>' +
+
+        '<div class="wf-grid wf-grid-4" style="margin-bottom: var(--space-5)">' +
+          WF.card({ title: 'Backups retained', value: '6', subtitle: 'oldest 2026-08-11', icon: 'archive' }) +
+          WF.card({ title: 'Verified', value: '4 of 6', subtitle: '1 checksum mismatch, 1 failed run', tone: 'warning', icon: 'check' }) +
+          WF.card({ title: 'Newest usable', value: 'BK-2026-0912', subtitle: '2026-08-15 02:00 UTC · 3.14 GB', tone: 'success' }) +
+          WF.card({ title: 'Destination', value: 'S3', subtitle: SITE.bucket, icon: 'database' }) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Backup history — <code>' + SITE.site_slug + '</code></div>' +
+            '<div class="wf-section-sub">Checksums are truncated for display; the full value is stored on the record.</div>' +
+          '</div></div>' +
+          WF.table({
+            columns: [
+              { key: 'id', label: 'Backup', width: '10%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'when', label: 'Date (UTC)', width: '15%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'type', label: 'Type', render: function (v) { return WF.statusBadge('info', v); } },
+              { key: 'size', label: 'Size' },
+              { key: 's3_key', label: 'S3 key', width: '22%', render: function (v) {
+                return '<div class="s3key">' + v + '</div>';
+              } },
+              { key: 'checksum', label: 'Checksum', width: '14%', render: function (v, r) {
+                return '<div class="sum">' + v + '</div>' +
+                  (r.checksum_mismatch
+                    ? '<div style="margin-top:var(--space-1)">' + WF.severityChip('critical') +
+                      '<div style="font-size:11px">Re-read from S3 gives <code>4e19b7a2c85f…20dd</code>. ' +
+                      'Object truncated at 2.87 GB — restore disabled.</div></div>'
+                    : '');
+              } },
+              { key: 'status', label: 'Status', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'verified', label: 'Verified', render: function (v, r) {
+                if (r.status === 'failed') return '<span class="wf-muted">n/a</span>';
+                return WF.statusBadge(v ? 'verified' : 'failed', v ? 'verified' : 'unverified');
+              } },
+              { key: 'actions', label: '', width: '16%', render: function (v, r) {
+                if (r.status === 'failed') return '<span class="wf-muted">—</span>';
+                const restoreDisabled = r.checksum_mismatch ? ' disabled title="Checksum verification failed"' : '';
+                return '<div class="wf-row">' +
+                  '<button type="button" class="wf-btn wf-btn-sm" data-verify="' + r.id + '">Verify</button>' +
+                  '<button type="button" class="wf-btn wf-btn-sm wf-btn-danger" data-restore="' + r.id + '"' +
+                    restoreDisabled + '>Restore</button></div>';
+              } },
+            ],
+            rows: BACKUPS,
+          }) +
+        '</div>' +
+
+        WF.annotation('<code>BK-2026-0901</code> failed checksum verification, so its <strong>Restore control is disabled ' +
+          'and the reason is stated on the row</strong> rather than the button simply doing nothing. A backup you cannot ' +
+          'verify is not a backup — surfacing it as unusable is more useful than hiding it, because it tells the operator ' +
+          'their 2026-08-14 recovery point does not exist.') +
+
+        WF.annotation('<strong>Restore always backs up current state first.</strong> The rollback archive is written and ' +
+          'checksum-verified <em>before</em> any destructive step begins; if the pre-backup fails, the restore never starts. ' +
+          'This is the same guarantee promotion gives through its <code>backup_target_files</code> and ' +
+          '<code>backup_target_db</code> steps — see <a href="promotion-detail.html">promotion-detail.html</a>.') +
+
+        WF.modal({
+          id: 'modal-restore',
+          title: 'Restore backup — destructive',
+          confirmLabel: 'Restore and overwrite',
+          danger: true,
+          confirmDisabled: true,
+          body: '<div id="restore-body">' + restoreModalBody(restoreTarget) + '</div>',
+        }) +
+
+        WF.modal({
+          id: 'modal-create',
+          title: 'Create backup — ' + SITE.site_slug,
+          confirmLabel: 'Queue backup',
+          body: '<label class="wf-filter-label" for="c-type">Backup type</label>' +
+            '<select class="wf-input" id="c-type" style="margin-bottom: var(--space-4)">' +
+              '<option value="both" selected>both — files and database</option>' +
+              '<option value="files">files only</option>' +
+              '<option value="database">database only</option>' +
+            '</select>' +
+            '<dl class="wf-dl">' +
+              '<dt>Document root</dt><dd class="s3key">' + SITE.doc_root + '</dd>' +
+              '<dt>Database</dt><dd class="s3key">' + SITE.db_name + ' on ' + SITE.db_host + '</dd>' +
+              '<dt>Destination</dt><dd class="s3key">' + SITE.bucket + '/' + SITE.site_slug + '/&lt;timestamp&gt;/</dd>' +
+            '</dl>' +
+            WF.annotation('The backup is checksummed as it is written and the checksum is stored on the record, so ' +
+              'verification later is a comparison rather than a fresh guess.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-verify',
+          title: 'Verify backup',
+          confirmLabel: 'Run verification',
+          body: '<p>Verification re-reads the object from S3, recomputes its checksum and compares it with the value ' +
+            'stored when the backup was written. It does not restore anything and does not touch the live site.</p>' +
+            '<dl class="wf-dl" style="margin-top: var(--space-4)">' +
+              '<dt>Object</dt><dd class="s3key">' + SITE.bucket + '/' + BACKUPS[0].s3_key + '</dd>' +
+              '<dt>Stored checksum</dt><dd class="sum">' + BACKUPS[0].checksum + '</dd>' +
+            '</dl>',
+        });
+    }
+
+    WF.initScreen({
+      active: 'backups',
+      title: 'Backups & Restore',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Backups' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm wf-btn-primary" data-open="modal-create">Create Backup</button>',
+      empty: {
+        icon: 'archive',
+        title: 'No backups exist for this site',
+        message: 'Nothing has been captured yet, so there is no recovery point and no rollback source. A promotion targeting this site will create one as part of its plan, but standalone recovery is not possible until a backup exists.',
+        actionLabel: 'Create first backup',
+      },
+      errorDetail: 'GET /api/backups?site=som-neurology-prod returned 500. Backup history could not be loaded.',
+      render: renderBackups,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-restore]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            restoreTarget = BACKUPS.filter(function (b) { return b.id === btn.dataset.restore; })[0];
+            document.getElementById('restore-body').innerHTML = restoreModalBody(restoreTarget);
+            wireTypedConfirm();
+            WF.openModal('modal-restore');
+          });
+        });
+        page.querySelectorAll('[data-verify]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal('modal-verify'); });
+        });
+        document.querySelectorAll('[data-open]:not([data-bound])').forEach(function (btn) {
+          btn.dataset.bound = '1';
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.open); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
