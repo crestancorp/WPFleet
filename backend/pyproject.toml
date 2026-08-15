@@ -30,3 +30,6 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
+# Make `app.*` importable regardless of how pytest is invoked. This is what the
+# try/except ImportError fallbacks in ~26 modules were working around (R24/L4).
+pythonpath = ["."]

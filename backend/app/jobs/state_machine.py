@@ -3,10 +3,7 @@
 from enum import Enum
 from typing import Any, Dict, List, Set, Union
 
-try:
-    from app.core.exceptions import StateTransitionError
-except ImportError:
-    from backend.app.core.exceptions import StateTransitionError
+from app.core.exceptions import StateTransitionError
 
 
 class JobType(str, Enum):

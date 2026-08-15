@@ -313,6 +313,71 @@ async def test_runner_updates_heartbeat_during_execution(
 
 
 @pytest.mark.asyncio
+async def test_real_discovery_handler_runs_under_the_runner(
+    session_factory, db_session: AsyncSession
+):
+    """The real discovery pipeline must survive being dispatched by the runner.
+
+    Regression test. The runner moves a job `pending` -> `running` before calling
+    the handler, but the pipeline also transitioned to `running` itself. With the
+    transition guard from R12 in place that raised
+    "Invalid state transition from 'running' to 'running'", so every
+    runner-dispatched discovery job failed instantly without doing any work.
+    Every existing test used the inline path, where the job is still `pending`,
+    so none of them caught it — only the live close-out probe did.
+    """
+    from unittest.mock import MagicMock, patch
+
+    try:
+        from app.main import discovery_job_handler
+    except ImportError:
+        from backend.app.main import discovery_job_handler
+
+    def fake_get_client(service_name, *args, **kwargs):
+        client = MagicMock()
+        client.can_paginate.return_value = False
+        client.describe_instances.return_value = {"Reservations": []}
+        client.describe_instance_information.return_value = {"InstanceInformationList": []}
+        client.describe_load_balancers.return_value = {"LoadBalancers": []}
+        client.describe_db_instances.return_value = {"DBInstances": []}
+        return client
+
+    runner = JobRunner(session_factory=session_factory, poll_interval=0.05,
+                       heartbeat_interval=0.05)
+    runner.register_handler(JobType.DISCOVERY, discovery_job_handler)
+
+    job = await create_job(
+        db=db_session,
+        job_type=JobType.DISCOVERY,
+        steps=DISCOVERY_STEPS,
+        target_type="infrastructure",
+        initiated_by="runner_regression",
+    )
+
+    async def current():
+        async with session_factory() as s:
+            j = await get_job(s, job.id)
+            return j.status, j.error_message
+
+    with patch("app.api.discovery.get_client", side_effect=fake_get_client):
+        await runner.start()
+        try:
+            status, error = None, None
+            for _ in range(200):
+                status, error = await current()
+                if status in (JobStatus.COMPLETED.value, JobStatus.FAILED.value):
+                    break
+                await asyncio.sleep(0.05)
+        finally:
+            await runner.stop(timeout=5.0)
+
+    assert status == JobStatus.COMPLETED.value, f"job ended {status}: {error}"
+    assert not (error and "Invalid state transition" in error), (
+        f"pipeline hit a state-machine error under the runner: {error}"
+    )
+
+
+@pytest.mark.asyncio
 async def test_runner_stop_is_idempotent(session_factory):
     """Stopping a runner twice — or one never started — must not raise."""
     runner = JobRunner(session_factory=session_factory, poll_interval=0.05)

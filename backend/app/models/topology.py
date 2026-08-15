@@ -4,10 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-try:
-    from app.database import Base
-except ImportError:
-    from backend.app.database import Base
+from app.database import Base
 
 
 class TrafficPath(Base):

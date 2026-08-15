@@ -15,14 +15,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-try:
-    from app.core.audit import export_audit_logs, query_audit_logs
-    from app.database import get_db
-    from app.models.audit import AuditEntry
-except ImportError:
-    from backend.app.core.audit import export_audit_logs, query_audit_logs
-    from backend.app.database import get_db
-    from backend.app.models.audit import AuditEntry
+from app.core.audit import export_audit_logs, query_audit_logs
+from app.database import get_db
+from app.models.audit import AuditEntry
 
 router = APIRouter()
 

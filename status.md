@@ -1,8 +1,7 @@
 # WPFleet — Sprint 2 Execution Status (Feedback Resolutions)
 
-**Last Updated:** 2026-08-15 12:00 UTC
-**Poll Interval:** 5 minutes
-**Current Phase:** Sprint 2 — Feedback Resolution Tasks ([`sprint1_feedback_resolve.md`](sprint1_feedback_resolve.md))
+**Last Updated:** 2026-08-15
+**Current Phase:** Sprint 2 — **COMPLETE**. Next: Sprint 3 (UI wireframes & prototype lock) per [`sprint_plan.md`](sprint_plan.md)
 
 ---
 
@@ -10,13 +9,14 @@
 
 | Property | Value |
 |---|---|
-| **Active Subagents** | 0 (main session executing directly) |
-| **Current Task(s) In Progress** | R15 |
-| **Completed Tasks** | R1–R14 (excl. none), R16–R23, R26 |
-| **Next Eligible Task(s)** | R24 (exclusive), then R28 |
-| **Last Poll Timestamp** | 2026-08-15 (handover: Gemini quota reached, main session resumed) |
-| **Lock / Busy State** | BUSY |
-| **Verified Baseline** | 543 passed, 0 failed (`python -m pytest -q`) |
+| **Active Subagents** | 0 |
+| **Current Task(s) In Progress** | None — Sprint 2 closed out |
+| **Completed Tasks** | R1–R24, R26, R28 (all non-deferred) |
+| **Deferred** | R25 → Sprint 8 · R27 → Sprint 9 |
+| **Lock / Busy State** | IDLE / COMPLETE |
+| **Test Suite** | **581 passed, 0 failed** (Sprint 1 baseline was 333) |
+| **Live Close-Out Probes** | **16/16 passed** (`.venv/Scripts/python.exe scripts/closeout_probes.py`) |
+| **Findings Closed** | 27 of 29 · C1, C3, C4, H1–H5, M1–M10, L1–L6, L8–L10 |
 
 ---
 
@@ -48,11 +48,13 @@
 | **R21** | Emit timezone-marked audit timestamps | R1 | Completed | Subagent-e9055b59 | `_as_utc_iso` helper added for JSON and CSV exports; 16/16 tests passed |
 | **R22** | Explicit eager-load in reconcile | R1 | Completed | Subagent-8e58d9c7 | Added `selectinload(WordPressSite.instance)` in discovery reconcile; 16/16 tests passing (Closes L8) |
 | **R23** | Return JSON for unmatched `/api/*` paths | R3 | Completed | Subagent-3242041a | Catch-all JSON 404 handler for `/api/*` routes; 10/10 tests passing (Closes L9) |
-| **R24** | Normalize package layout & remove dual-import boilerplate | R15, R17 | Pending | - | Set pytest pythonpath, clean ~15 try/except ImportError blocks (Exclusive) |
+| **R24** | Normalize package layout & remove dual-import boilerplate | R15, R17 | Completed | Main Session | pythonpath=["."] in pyproject; 31 blocks / ~296 lines removed across 26 modules via AST rewrite; None-router fallback in api/__init__.py gone; 3 invocation styles verified; 580/580 (Closes L4) |
 | **R25** | DB-level append-only audit enforcement | None | **DEFERRED** | - | Deferred to Sprint 8 per `sprint_plan.md` |
-| **R26** | Empty directories resolution | R4, R16 | Pending | - | Verify `scripts/` populated, `deploy/` & `docs/` tracked for Sprints 3/9 |
+| **R26** | Empty directories resolution | R4, R16 | Completed | Main Session | `scripts/` populated by R4/R16/R28; `deploy/` → Sprint 9, `docs/` → Sprints 3 & 9, both scheduled in sprint_plan.md (Closes L10) |
 | **R27** | Real read-only AWS discovery run | R5, R7, R8, R15, R17 | **DEFERRED** | - | Deferred to Sprint 9 per `sprint_plan.md` |
-| **R28** | Sprint 2 close-out | All non-deferred | Pending | - | Full test suite, repro probes, RESULTS.md summary |
+| **R28** | Sprint 2 close-out | All non-deferred | Completed | Main Session | 581/581 suite green; `scripts/closeout_probes.py` boots a real uvicorn server and re-runs the reviewer's checks over HTTP — 16/16 pass. **Probes caught 2 real bugs the suite missed** (see below) |
+| **R28.1** | Bugfix — runner-dispatched discovery | R28 | Completed | Main Session | Every async discovery job failed instantly with `Invalid state transition from 'running' to 'running'`: the runner sets `running` before the handler, which set it again. All tests used the inline path so none caught it. Fixed with `allow_same=True`; added a regression test driving the real pipeline through the runner |
+| **R28.2** | Bugfix — missing logger in alb_discovery | R28.1 | Completed | Main Session | `enumerate_albs: name 'logger' is not defined`. The module-level `logger` was present at commit 9a233e1 and dropped by a later edit to the file, so the paginator-fallback path raised NameError instead of logging. Restored, and swept all of `app/` for the same pattern (no others) |
 
 ---
 

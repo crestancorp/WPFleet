@@ -14,10 +14,7 @@ from typing import Any, List, Optional, Union
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-try:
-    from app.models.audit import AuditEntry
-except ImportError:
-    from backend.app.models.audit import AuditEntry
+from app.models.audit import AuditEntry
 
 
 def client_ip_from_request(request: Any) -> Optional[str]:

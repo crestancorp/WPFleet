@@ -11,50 +11,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-try:
-    from app.api.auth import get_current_user
-    from app.config import get_settings
-    from app.database import get_db
-    from app.jobs.engine import create_job, fail_job, get_job, list_jobs, transition
-    from app.jobs.state_machine import JobStatus, JobType, StepStatus
-    from app.models.alb import ALB, ALBListener, ALBRule, TargetGroup
-    from app.models.instance import EC2Instance
-    from app.models.job import Job, JobStep
-    from app.models.rds import RDSInstance
-    from app.models.site import Domain, WordPressSite
-    from app.models.topology import TrafficPath
-    from app.models.user import User
-    from app.models.workspace import WorkspaceConfig
-    from app.services.alb_discovery import discover_albs
-    from app.services.aws_client import get_client, get_effective_region
-    from app.services.ec2_discovery import (
-        _fetch_raw_ec2_instances,
-        _fetch_raw_ssm_information,
-        _parse_instance_record,
-    )
-    from app.services.rds_discovery import discover_rds_instances
-except ImportError:
-    from backend.app.api.auth import get_current_user
-    from backend.app.config import get_settings
-    from backend.app.database import get_db
-    from backend.app.jobs.engine import create_job, fail_job, get_job, list_jobs, transition
-    from backend.app.jobs.state_machine import JobStatus, JobType, StepStatus
-    from backend.app.models.alb import ALB, ALBListener, ALBRule, TargetGroup
-    from backend.app.models.instance import EC2Instance
-    from backend.app.models.job import Job, JobStep
-    from backend.app.models.rds import RDSInstance
-    from backend.app.models.site import Domain, WordPressSite
-    from backend.app.models.topology import TrafficPath
-    from backend.app.models.user import User
-    from backend.app.models.workspace import WorkspaceConfig
-    from backend.app.services.alb_discovery import discover_albs
-    from backend.app.services.aws_client import get_client, get_effective_region
-    from backend.app.services.ec2_discovery import (
-        _fetch_raw_ec2_instances,
-        _fetch_raw_ssm_information,
-        _parse_instance_record,
-    )
-    from backend.app.services.rds_discovery import discover_rds_instances
+from app.api.auth import get_current_user
+from app.config import get_settings
+from app.database import get_db
+from app.jobs.engine import create_job, fail_job, get_job, list_jobs, transition
+from app.jobs.state_machine import JobStatus, JobType, StepStatus
+from app.models.alb import ALB, ALBListener, ALBRule, TargetGroup
+from app.models.instance import EC2Instance
+from app.models.job import Job, JobStep
+from app.models.rds import RDSInstance
+from app.models.site import Domain, WordPressSite
+from app.models.topology import TrafficPath
+from app.models.user import User
+from app.models.workspace import WorkspaceConfig
+from app.services.alb_discovery import discover_albs
+from app.services.aws_client import get_client, get_effective_region
+from app.services.ec2_discovery import (
+    _fetch_raw_ec2_instances,
+    _fetch_raw_ssm_information,
+    _parse_instance_record,
+)
+from app.services.rds_discovery import discover_rds_instances
 
 logger = logging.getLogger(__name__)
 
@@ -455,7 +432,12 @@ async def run_infrastructure_discovery(
     if job is None:
         raise ValueError(f"Job with id {job_id} not found")
 
-    await transition(db, job, JobStatus.RUNNING.value)
+    # allow_same because this pipeline has two entry points: called inline the
+    # job is still `pending`, but dispatched by the job runner the runner has
+    # already moved it to `running`. Without this, every runner-dispatched
+    # discovery job failed immediately with a bogus 'running' -> 'running'
+    # transition error instead of doing any work.
+    await transition(db, job, JobStatus.RUNNING.value, allow_same=True)
     await db.commit()
 
     # Determine region from workspace config if not explicitly provided

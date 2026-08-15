@@ -15,40 +15,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-try:
-    from botocore.exceptions import BotoCoreError, ClientError
-except ImportError:
-    class BotoCoreError(Exception):
-        pass
-    class ClientError(Exception):
-        pass
+from botocore.exceptions import BotoCoreError, ClientError
 
-try:
-    from app.api.auth import get_current_user
-    from app.config import get_settings
-    from app.core.exceptions import (
-        AWSClientError,
-        AWSPermissionError,
-        RegionBoundaryError,
-    )
-    from app.database import get_db
-    from app.models.user import User
-    from app.models.workspace import WorkspaceConfig
-    from app.services import aws_client
-    from app.services.aws_client import get_client, get_effective_region
-except ImportError:
-    from backend.app.api.auth import get_current_user
-    from backend.app.config import get_settings
-    from backend.app.core.exceptions import (
-        AWSClientError,
-        AWSPermissionError,
-        RegionBoundaryError,
-    )
-    from backend.app.database import get_db
-    from backend.app.models.user import User
-    from backend.app.models.workspace import WorkspaceConfig
-    from backend.app.services import aws_client
-    from backend.app.services.aws_client import get_client, get_effective_region
+from app.api.auth import get_current_user
+from app.config import get_settings
+from app.core.exceptions import (
+    AWSClientError,
+    AWSPermissionError,
+    RegionBoundaryError,
+)
+from app.database import get_db
+from app.models.user import User
+from app.models.workspace import WorkspaceConfig
+from app.services import aws_client
+from app.services.aws_client import get_client, get_effective_region
 
 # Alias AWSError for compatibility if referenced
 AWSError = AWSClientError

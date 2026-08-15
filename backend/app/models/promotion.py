@@ -5,10 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-try:
-    from app.database import Base
-except ImportError:
-    from backend.app.database import Base
+from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.instance import EC2Instance

@@ -13,46 +13,25 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-try:
-    from app.core.audit import client_ip_from_request, log_audit
-    from app.core.throttle import (
-        LOCKOUT_MINUTES,
-        MAX_FAILED_ATTEMPTS,
-        apply_ip_backoff,
-        clear_ip_failures,
-        record_ip_failure,
-    )
-    from app.core.security import (
-        create_access_token,
-        decode_token,
-        generate_totp_secret,
-        get_totp_uri,
-        hash_password,
-        verify_password,
-        verify_totp,
-    )
-    from app.database import get_db
-    from app.models.user import User
-except ImportError:
-    from backend.app.core.audit import client_ip_from_request, log_audit
-    from backend.app.core.throttle import (
-        LOCKOUT_MINUTES,
-        MAX_FAILED_ATTEMPTS,
-        apply_ip_backoff,
-        clear_ip_failures,
-        record_ip_failure,
-    )
-    from backend.app.core.security import (
-        create_access_token,
-        decode_token,
-        generate_totp_secret,
-        get_totp_uri,
-        hash_password,
-        verify_password,
-        verify_totp,
-    )
-    from backend.app.database import get_db
-    from backend.app.models.user import User
+from app.core.audit import client_ip_from_request, log_audit
+from app.core.throttle import (
+    LOCKOUT_MINUTES,
+    MAX_FAILED_ATTEMPTS,
+    apply_ip_backoff,
+    clear_ip_failures,
+    record_ip_failure,
+)
+from app.core.security import (
+    create_access_token,
+    decode_token,
+    generate_totp_secret,
+    get_totp_uri,
+    hash_password,
+    verify_password,
+    verify_totp,
+)
+from app.database import get_db
+from app.models.user import User
 
 
 # Audit resource type for all authentication events.

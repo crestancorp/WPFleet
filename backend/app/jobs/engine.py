@@ -11,32 +11,18 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-try:
-    from app.core.exceptions import JobError, StateTransitionError
-    from app.jobs.state_machine import (
-        ALLOWED_TRANSITIONS,
-        JOB_ALLOWED_TRANSITIONS,
-        JobStatus,
-        JobType,
-        PromotionState,
-        StepStatus,
-        validate_job_transition,
-        validate_transition,
-    )
-    from app.models.job import Job, JobStep
-except ImportError:
-    from backend.app.core.exceptions import JobError, StateTransitionError
-    from backend.app.jobs.state_machine import (
-        ALLOWED_TRANSITIONS,
-        JOB_ALLOWED_TRANSITIONS,
-        JobStatus,
-        JobType,
-        PromotionState,
-        StepStatus,
-        validate_job_transition,
-        validate_transition,
-    )
-    from backend.app.models.job import Job, JobStep
+from app.core.exceptions import JobError, StateTransitionError
+from app.jobs.state_machine import (
+    ALLOWED_TRANSITIONS,
+    JOB_ALLOWED_TRANSITIONS,
+    JobStatus,
+    JobType,
+    PromotionState,
+    StepStatus,
+    validate_job_transition,
+    validate_transition,
+)
+from app.models.job import Job, JobStep
 
 
 def _now_utc() -> datetime:

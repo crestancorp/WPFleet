@@ -6,34 +6,19 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-try:
-    from app.config import get_settings, validate_runtime_secrets
-    from app.api.auth import get_current_user
-    from app.api.audit import router as audit_router
-    from app.api.auth import router as auth_router
-    from app.api.discovery import (
-        router as discovery_router,
-        run_infrastructure_discovery,
-    )
-    from app.api.instances import router as instances_router
-    from app.api.workspace import router as workspace_router
-    from app.database import async_session_factory
-    from app.jobs.runner import JobRunner, recover_stale_jobs_on_startup
-    from app.jobs.state_machine import JobType
-except ImportError:
-    from backend.app.config import get_settings, validate_runtime_secrets
-    from backend.app.api.auth import get_current_user
-    from backend.app.api.audit import router as audit_router
-    from backend.app.api.auth import router as auth_router
-    from backend.app.api.discovery import (
-        router as discovery_router,
-        run_infrastructure_discovery,
-    )
-    from backend.app.api.instances import router as instances_router
-    from backend.app.api.workspace import router as workspace_router
-    from backend.app.database import async_session_factory
-    from backend.app.jobs.runner import JobRunner, recover_stale_jobs_on_startup
-    from backend.app.jobs.state_machine import JobType
+from app.config import get_settings, validate_runtime_secrets
+from app.api.auth import get_current_user
+from app.api.audit import router as audit_router
+from app.api.auth import router as auth_router
+from app.api.discovery import (
+    router as discovery_router,
+    run_infrastructure_discovery,
+)
+from app.api.instances import router as instances_router
+from app.api.workspace import router as workspace_router
+from app.database import async_session_factory
+from app.jobs.runner import JobRunner, recover_stale_jobs_on_startup
+from app.jobs.state_machine import JobType
 
 logger = logging.getLogger(__name__)
 

@@ -12,36 +12,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-try:
-    from app.core.audit import log_audit
-    from app.core.exceptions import JobError
-    from app.database import async_session_factory
-    from app.jobs.engine import (
-        advance_step,
-        cancel_job,
-        fail_job,
-        get_job,
-        transition,
-        update_heartbeat,
-    )
-    from app.jobs.state_machine import JobStatus, JobType, StepStatus
-    from app.models.audit import AuditEntry
-    from app.models.job import Job, JobStep
-except ImportError:
-    from backend.app.core.audit import log_audit
-    from backend.app.core.exceptions import JobError
-    from backend.app.database import async_session_factory
-    from backend.app.jobs.engine import (
-        advance_step,
-        cancel_job,
-        fail_job,
-        get_job,
-        transition,
-        update_heartbeat,
-    )
-    from backend.app.jobs.state_machine import JobStatus, JobType, StepStatus
-    from backend.app.models.audit import AuditEntry
-    from backend.app.models.job import Job, JobStep
+from app.core.audit import log_audit
+from app.core.exceptions import JobError
+from app.database import async_session_factory
+from app.jobs.engine import (
+    advance_step,
+    cancel_job,
+    fail_job,
+    get_job,
+    transition,
+    update_heartbeat,
+)
+from app.jobs.state_machine import JobStatus, JobType, StepStatus
+from app.models.audit import AuditEntry
+from app.models.job import Job, JobStep
 
 logger = logging.getLogger(__name__)
 

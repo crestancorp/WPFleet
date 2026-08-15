@@ -17,6 +17,8 @@ from app.services.aws_client import (
     safe_aws_call,
 )
 
+logger = logging.getLogger(__name__)
+
 ACRONYMS = {
     "db": "DB",
     "ec2": "EC2",
