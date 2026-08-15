@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Topology &amp; Drift</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .path-table td { font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+    .layer-inferred { border-bottom: 1px dashed var(--status-warning-dot); }
+    .layer-contradiction { color: var(--status-danger-text); background: var(--status-danger-bg); padding: 0 var(--space-1); border-radius: var(--radius-sm); }
+    .layer-missing { color: var(--text-muted); font-style: italic; }
+    .finding {
+      display: flex; gap: var(--space-4);
+      padding: var(--space-4);
+      border: 1px solid var(--border-subtle);
+      border-left: 4px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+    }
+    .finding-critical { border-left-color: var(--severity-critical-dot); background: var(--severity-critical-bg); }
+    .finding-warning { border-left-color: var(--severity-warning-dot); }
+    .finding-info { border-left-color: var(--severity-info-dot); }
+    .finding-body { flex: 1; min-width: 0; }
+    .finding-title { font-size: 14px; font-weight: 700; margin-bottom: var(--space-1); }
+    .finding-desc { font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-3); }
+    .evidence { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); background: var(--bg-surface-alt); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); white-space: pre-wrap; }
+    .finding-meta { display: flex; gap: var(--space-4); margin-top: var(--space-3); font-size: 11px; color: var(--text-muted); flex-wrap: wrap; }
+    .sev-group-title { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-3); font-size: 13px; font-weight: 700; }
+  </style>
+</head>
+<body data-screen="topology">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // Layer order is fixed: Domain -> DNS target -> ALB -> Listener/Rule ->
+    // Target group -> EC2 -> VHost -> Doc root -> RDS.
+    // Includes at least one high, one medium (a layer inferred) and one low
+    // (a contradiction) confidence row.
+    const PATHS = [
+      { domain: 'neurology.ucsd.edu', dns: 'ucsdh-prod-alb…elb.amazonaws.com', alb: 'ucsdh-prod-alb',
+        rule: 'HTTPS:443 rule 12', tg: 'tg-prod-wp-01', ec2: 'wp-prod-shared-01',
+        vhost: '010-som-neurology.conf', root: '/var/www/vhosts/som-neurology-prod/htdocs',
+        rds: 'proddb.qiaws.edu', confidence: 'high', drifted: false },
+
+      { domain: 'cancer.ucsdhealth.org', dns: 'ucsdh-prod-alb…elb.amazonaws.com', alb: 'ucsdh-prod-alb',
+        rule: 'HTTPS:443 rule 3', tg: 'tg-prod-onc-a', ec2: 'wp-prod-dedicated-a',
+        vhost: '001-oncology.conf', root: '/var/www/vhosts/oncology-prod/htdocs',
+        rds: 'proddb.qiaws.edu', confidence: 'high', drifted: false },
+
+      { domain: 'neuro.ucsdhealth.org', dns: 'ucsdh-dev-alb…elb.amazonaws.com', alb: 'ucsdh-dev-alb',
+        rule: 'HTTPS:443 rule 5', tg: 'tg-dev-wp-02', ec2: 'wp-dev-shared-02',
+        vhost: '020-neuro.conf', root: '/var/www/vhosts/neuro-prod/htdocs',
+        rds: 'devdb-01', confidence: 'high', drifted: true },
+
+      { domain: 'pathology.ucsd.edu', dns: 'inferred: matches prod ALB alias pattern', alb: 'ucsdh-prod-alb',
+        rule: 'HTTPS:443 rule 18', tg: 'tg-prod-wp-01', ec2: 'wp-prod-shared-01',
+        vhost: 'inferred: matched by doc root, hostname absent from ServerName',
+        root: '/var/www/vhosts/som-pathology-prod/htdocs', rds: 'proddb.qiaws.edu',
+        confidence: 'medium', drifted: false,
+        inferred: ['dns', 'vhost'] },
+
+      { domain: 'radiology.ucsd.edu', dns: 'inferred: zone not readable (IAM gap)', alb: 'ucsdh-prod-alb',
+        rule: 'HTTPS:443 rule 21', tg: 'tg-prod-wp-01', ec2: 'wp-prod-shared-01',
+        vhost: '030-radiology.conf', root: '/var/www/vhosts/radiology-prod/htdocs',
+        rds: 'proddb.qiaws.edu', confidence: 'medium', drifted: false, inferred: ['dns'] },
+
+      { domain: 'ortho.ucsdhealth.org', dns: 'ucsdh-prod-alb…elb.amazonaws.com', alb: 'ucsdh-prod-alb',
+        rule: 'HTTPS:443 rule 26', tg: 'tg-prod-wp-01', ec2: 'app-legacy-02',
+        vhost: '040-ortho.conf', root: '/var/www/vhosts/ortho-prod/htdocs',
+        rds: 'devdb-01', confidence: 'low', drifted: true,
+        contradiction: ['ec2', 'rds'],
+        contradiction_note: 'The prod ALB target group resolves to app-legacy-02, whose intended_role is unknown, and the doc root wp-config points at the DEV database. Two layers disagree about which environment this is.' },
+
+      { domain: 'somneurology.org', dns: 'no A/ALIAS record found in any readable zone', alb: null,
+        rule: null, tg: null, ec2: null, vhost: null, root: null, rds: null,
+        confidence: 'low', drifted: true, missing_from: 'alb' },
+    ];
+
+    // The 9 drift types, at their fixed severities.
+    const FINDINGS = [
+      { type: 'prod_on_dev_alb', severity: 'critical', target: 'neuro.ucsdhealth.org',
+        desc: 'A production domain resolves to the development load balancer. Live production traffic is being served by development infrastructure right now.',
+        evidence: 'Route 53 ALIAS neuro.ucsdhealth.org -> ucsdh-dev-alb-1a2b3c.us-west-2.elb.amazonaws.com\nListener HTTPS:443 rule 5 on ucsdh-dev-alb forwards host neuro.ucsdhealth.org -> tg-dev-wp-02\nucsdh-dev-alb was confirmed as the DEVELOPMENT ALB during workspace setup on 2026-08-14',
+        first: '2026-08-14T22:03:19+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'prod_on_dev_ec2', severity: 'critical', target: 'cardiology.ucsdhealth.org',
+        desc: 'A production site is served from an EC2 instance classified as development.',
+        evidence: 'tg-dev-wp-02 target i-04c19a7be6d2508f (wp-dev-shared-02), intended_role=dev, confirmed 2026-08-14\nDoc root /var/www/vhosts/cardiology-prod/htdocs on that instance serves cardiology.ucsdhealth.org',
+        first: '2026-08-14T22:03:19+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'prod_on_dev_rds', severity: 'critical', target: 'ortho.ucsdhealth.org',
+        desc: 'A production site reads a development RDS instance. Production content is living in the dev database.',
+        evidence: 'wp-config.php DB_HOST=devdb-01.cluster-ro.us-west-2.rds.amazonaws.com\ndevdb-01 intended_role=dev, confirmed 2026-08-14\nSite ortho-prod intended_environment=prod, confirmed 2026-08-14',
+        first: '2026-08-15T09:41:02+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'dev_on_prod', severity: 'warning', target: 'legacy-dev.qiaws.edu',
+        desc: 'A development domain is routed through production infrastructure.',
+        evidence: 'Listener HTTPS:443 rule 26 on ucsdh-prod-alb forwards host legacy-dev.qiaws.edu -> tg-prod-wp-01',
+        first: '2026-08-14T22:03:19+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'no_alb_rule', severity: 'warning', target: 'somneurology.org',
+        desc: 'A known domain has no matching listener rule on any discovered load balancer. Nothing routes it.',
+        evidence: 'Domain somneurology.org is registered against site som-neurology-prod as domain_class=alternate, is_apex=true\n38 listener rules across 2 ALBs were searched; no host-header condition matches',
+        first: '2026-08-15T09:41:02+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'unhealthy_target', severity: 'warning', target: 'tg-dev-wp-02',
+        desc: 'A target group backing a live domain reports an unhealthy target.',
+        evidence: 'DescribeTargetHealth tg-dev-wp-02: 7 healthy, 1 unhealthy (i-04c19a7be6d2508f:80, Target.ResponseCodeMismatch)',
+        first: '2026-08-15T13:55:40+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'cert_missing', severity: 'warning', target: 'somneurology.org',
+        desc: 'No attached ACM certificate is known to cover this domain — and this cannot currently be verified.',
+        evidence: 'elasticloadbalancing:DescribeListenerCertificates -> AccessDenied\nRecorded as a permission gap on JOB-3390. This finding is an EVIDENCE GAP, not a confirmed absence.',
+        first: '2026-08-15T09:41:02+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'dns_mismatch', severity: 'warning', target: 'pathology.ucsd.edu',
+        desc: 'The DNS record does not point at the load balancer the inventory expects.',
+        evidence: 'Expected ALIAS -> ucsdh-prod-alb\nObserved CNAME -> legacy-www.ucsd.edu -> (unresolvable from this account)\nZone ucsd.edu is marked external; the record cannot be read directly',
+        first: '2026-08-15T09:41:02+00:00', last: '2026-08-15T14:28:03+00:00' },
+
+      { type: 'stale_evidence', severity: 'info', target: 'ucsdh-legacy-clinic',
+        desc: 'The evidence behind this traffic path is older than the freshness window.',
+        evidence: 'Last successful site discovery 2026-07-15T04:12:00+00:00 (31 days ago)\nFreshness window is 14 days',
+        first: '2026-07-29T00:00:00+00:00', last: '2026-08-15T14:28:03+00:00' },
+    ];
+
+    const SEVERITY_ORDER = ['critical', 'warning', 'info'];
+    let pathFilter = 'all';
+    let resolveTarget = FINDINGS[0];
+
+    function layer(value, path, key) {
+      if (value === null) return '<span class="layer-missing">— none —</span>';
+      if (path.contradiction && path.contradiction.indexOf(key) !== -1) {
+        return '<span class="layer-contradiction">' + WF.escapeHtml(value) + '</span>';
+      }
+      if (path.inferred && path.inferred.indexOf(key) !== -1) {
+        return '<span class="layer-inferred" title="inferred, not directly observed">' + WF.escapeHtml(value) + '</span>';
+      }
+      return WF.escapeHtml(value);
+    }
+
+    function renderTopology() {
+      const paths = pathFilter === 'drifted' ? PATHS.filter(function (p) { return p.drifted; }) : PATHS;
+      const grouped = {};
+      SEVERITY_ORDER.forEach(function (s) {
+        grouped[s] = FINDINGS.filter(function (f) { return f.severity === s; });
+      });
+
+      const layers = [
+        ['domain', 'Domain'], ['dns', 'DNS target'], ['alb', 'ALB'], ['rule', 'Listener / Rule'],
+        ['tg', 'Target group'], ['ec2', 'EC2'], ['vhost', 'VHost'], ['root', 'Doc root'], ['rds', 'RDS'],
+      ];
+
+      const pathTable = WF.table({
+        id: 'path-table',
+        columns: layers.map(function (l) {
+          return { key: l[0], label: l[1], render: function (v, r) { return layer(v, r, l[0]); } };
+        }).concat([{ key: 'confidence', label: 'Confidence', render: function (v) { return WF.confidenceBadge(v); } }]),
+        rows: paths,
+        emptyMessage: 'No traffic paths match this filter',
+      });
+
+      const findingsHtml = SEVERITY_ORDER.map(function (sev) {
+        if (!grouped[sev].length) return '';
+        return '<div class="sev-group-title">' + WF.severityChip(sev) +
+          '<span>' + grouped[sev].length + ' ' + sev + ' finding' + (grouped[sev].length === 1 ? '' : 's') + '</span></div>' +
+          '<div class="wf-stack">' + grouped[sev].map(function (f) {
+            return '<div class="finding finding-' + sev + '">' +
+              '<div>' + WF.severityChip(sev) + '</div>' +
+              '<div class="finding-body">' +
+                '<div class="finding-title"><code>' + f.type + '</code> — ' + WF.escapeHtml(f.target) + '</div>' +
+                '<div class="finding-desc">' + WF.escapeHtml(f.desc) + '</div>' +
+                '<div class="evidence">' + WF.escapeHtml(f.evidence) + '</div>' +
+                '<div class="finding-meta"><span>First detected <code>' + f.first + '</code></span>' +
+                  '<span>Last detected <code>' + f.last + '</code></span></div>' +
+              '</div>' +
+              '<div><button type="button" class="wf-btn wf-btn-sm" data-resolve="' + f.type + '">Resolve…</button></div>' +
+            '</div>';
+          }).join('') + '</div>';
+      }).join('');
+
+      return '' +
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Traffic paths</div>' +
+            '<div class="wf-section-sub">Domain → DNS target → ALB → Listener/Rule → Target group → EC2 → VHost → ' +
+              'Doc root → RDS. ' + paths.length + ' of ' + PATHS.length + ' shown.</div></div>' +
+            '<div>' + WF.filterBar([{ id: 'f-paths', label: 'Show', type: 'select', value: pathFilter,
+              options: [{ value: 'all', label: 'all paths' }, { value: 'drifted', label: 'drifted only' }] }]) + '</div>' +
+          '</div>' +
+          '<div class="path-table">' + pathTable + '</div>' +
+          '<div class="wf-row" style="margin-top: var(--space-3); font-size: 12px; color: var(--text-secondary)">' +
+            '<span><span class="layer-inferred">underlined dashed</span> = inferred, not directly observed</span>' +
+            '<span><span class="layer-contradiction">highlighted</span> = contradicts another layer</span>' +
+            '<span><span class="layer-missing">— none —</span> = layer absent</span>' +
+          '</div>' +
+        '</div>' +
+
+        WF.annotation('<strong>Confidence is a first-class output, not a footnote.</strong> <code>high</code> means every ' +
+          'layer was directly observed and they agree. <code>medium</code> means at least one layer was <em>inferred</em> — ' +
+          '<code>pathology.ucsd.edu</code> matched a vhost by document root while the hostname is absent from any ' +
+          '<code>ServerName</code>, and <code>radiology.ucsd.edu</code> has an unreadable DNS zone because of an IAM gap. ' +
+          '<code>low</code> means the evidence <em>contradicts itself</em>: <code>ortho.ucsdhealth.org</code> arrives on the ' +
+          'prod ALB but lands on an instance of unknown role reading the dev database. ' +
+          '<strong>Ambiguous evidence is surfaced for review, never resolved by guessing</strong> (PRD §8.4.5) — a ' +
+          'confidently wrong path is far more dangerous than an openly uncertain one, because a promotion planner will act ' +
+          'on it.') +
+
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Drift findings</div>' +
+            '<div class="wf-section-sub">' + FINDINGS.length + ' open findings across all 9 drift types, ' +
+              'grouped by severity, critical first.</div></div></div>' +
+          findingsHtml +
+        '</div>' +
+
+        WF.annotation('<strong>Severity drives ordering everywhere.</strong> Critical findings are rendered first and ' +
+          'loudest because they all mean the same thing — production traffic is on development infrastructure <em>right ' +
+          'now</em> — and that is the case PRD §15 exists for. Note that <code>cert_missing</code> here is an ' +
+          '<strong>evidence gap, not a confirmed absence</strong>: the workspace lacks ' +
+          '<code>DescribeListenerCertificates</code>, so the honest statement is "cannot verify", not "no certificate".') +
+
+        WF.modal({
+          id: 'modal-resolve',
+          title: 'Resolve drift finding',
+          confirmLabel: 'Resolve finding',
+          body: '<dl class="wf-dl" style="margin-bottom: var(--space-4)">' +
+              '<dt>Type</dt><dd><code id="rt-type">' + resolveTarget.type + '</code></dd>' +
+              '<dt>Severity</dt><dd id="rt-sev">' + WF.severityChip(resolveTarget.severity) + '</dd>' +
+              '<dt>Affected</dt><dd id="rt-target">' + WF.escapeHtml(resolveTarget.target) + '</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="resolve-reason">Reason <span style="color: var(--status-danger-text)">' +
+              '(required)</span></label>' +
+            '<textarea class="wf-input" id="resolve-reason" placeholder="Why is this no longer drift? e.g. DNS ALIAS repointed to ucsdh-prod-alb on 2026-08-15, verified by dig from outside the VPC."></textarea>' +
+            WF.annotation('Resolving does not change any infrastructure. It records an operator judgement, with the reason, ' +
+              'in the audit log. If the underlying condition is still true, the next discovery run re-raises the finding ' +
+              'with its original <code>first_detected</code> intact — you cannot silence drift by resolving it.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'topology',
+      title: 'Topology & Drift',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Topology & Drift' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm">Re-evaluate drift</button>',
+      empty: {
+        icon: 'layers',
+        title: 'No traffic paths mapped yet',
+        message: 'Path mapping needs ALB rules, target health, site document roots and DNS records together. Run infrastructure and site discovery first.',
+        actionLabel: 'Run Infrastructure Discovery',
+      },
+      errorDetail: 'GET /api/topology/paths returned 500. The previously mapped paths are unchanged.',
+      render: renderTopology,
+      afterRender: function (page) {
+        const f = document.getElementById('f-paths');
+        if (f) f.addEventListener('change', function () { pathFilter = f.value; WF.setState('default'); });
+        page.querySelectorAll('[data-resolve]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            resolveTarget = FINDINGS.filter(function (x) { return x.type === btn.dataset.resolve; })[0];
+            document.getElementById('rt-type').textContent = resolveTarget.type;
+            document.getElementById('rt-sev').innerHTML = WF.severityChip(resolveTarget.severity);
+            document.getElementById('rt-target').textContent = resolveTarget.target;
+            WF.openModal('modal-resolve');
+          });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
