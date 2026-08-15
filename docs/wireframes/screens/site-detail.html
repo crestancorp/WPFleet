@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Site Detail</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .proposed-value {
+      display: inline-flex; align-items: center; gap: var(--space-2);
+      padding: 1px var(--space-2);
+      border: 1px dashed var(--status-warning-border);
+      border-radius: var(--radius-sm);
+      background: var(--status-warning-bg);
+      color: var(--status-warning-text);
+    }
+    .no-creds {
+      display: flex; align-items: flex-start; gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      margin-top: var(--space-4);
+      border: 1px solid var(--status-success-border);
+      border-left: 4px solid var(--status-success-dot);
+      border-radius: var(--radius-sm);
+      background: var(--status-success-bg);
+      color: var(--status-success-text);
+      font-size: 12.5px;
+    }
+    .plugin-flag { font-size: 11px; }
+  </style>
+</head>
+<body data-screen="site-detail">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // Field names are the real WordPressSite / Domain columns from
+    // backend/app/models/site.py. A legacy-runtime prod site on a shared
+    // instance, with one proposed (unconfirmed) value and a vhost warning.
+    const SITE = {
+      site_slug: 'som-neurology-prod',
+      display_name: 'SoM Neurology',
+      doc_root: '/var/www/vhosts/som-neurology-prod/htdocs',
+      status: 'active',
+      discovered_at: '2026-08-15T14:28:41+00:00',
+      updated_at: '2026-08-15T14:28:41+00:00',
+      confirmed: true,
+
+      runtime_model: 'legacy',
+      php_version: '8.1.29',
+      fpm_socket: null,
+      fpm_user: null,
+      apache_vhost_path: '/etc/apache2/sites-enabled/010-som-neurology.conf',
+
+      wp_version: '6.5.5',
+      multisite: false,
+      table_prefix: 'wp_som_',
+      active_theme: { name: 'ucsd-health-2024', version: '3.4.1' },
+
+      db_name: 'som_neurology_prod',
+      db_user: 'som_neuro_rw',
+      db_host: 'proddb.qiaws.edu',
+
+      instance: {
+        id: 'i-0a3f8c21d9b7e4c5',
+        name: 'wp-prod-shared-01',
+        role: 'prod',
+        placement: 'shared',
+        sites_on_instance: 50,
+        ssm: 'online',
+      },
+
+      proposed_changes: [
+        { field: 'php_version', current: '8.1.29', proposed: '8.2.20',
+          note: 'Discovery run 2026-08-15 read 8.2.20 from the CLI. The stored value was confirmed by an operator on 2026-08-12 and has NOT been overwritten.' },
+      ],
+
+      plugins: [
+        { name: 'akismet', version: '5.3.2', active: true },
+        { name: 'wordpress-seo', version: '22.6', active: true },
+        { name: 'wp-fastest-cache', version: '1.2.7', active: true },
+        { name: 'ucsd-health-shortcodes', version: '1.9.0', active: true },
+        { name: 'contact-form-7', version: '5.9.3', active: true },
+        { name: 'duplicator', version: '1.5.7.1', active: false },
+        { name: 'hello-dolly', version: '1.7.2', active: false },
+      ],
+
+      domains: [
+        { domain_name: 'neurology.ucsd.edu', domain_class: 'primary-prod', is_apex: false, ssl_status: 'valid' },
+        { domain_name: 'som-neuro.ucsd.edu', domain_class: 'alternate', is_apex: false, ssl_status: 'valid' },
+        { domain_name: 'neuro-validate.qiaws.edu', domain_class: 'validation', is_apex: false, ssl_status: 'valid' },
+        { domain_name: 'somneurology.org', domain_class: 'alternate', is_apex: true, ssl_status: 'unknown' },
+      ],
+
+      warnings: [
+        { severity: 'warning', text: 'The Apache vhost was matched by document root, but neurology.ucsd.edu does not appear in any ServerName or ServerAlias directive in 010-som-neurology.conf. Routing works today because a wildcard rule on the prod ALB forwards it, so a vhost-level change could silently break this site.' },
+        { severity: 'info', text: 'ssl_status for somneurology.org is unknown: the workspace lacks elasticloadbalancing:DescribeListenerCertificates, so certificate coverage could not be evaluated. This is an evidence gap, not a clean result.' },
+      ],
+    };
+
+    function proposed(value, change) {
+      if (!change) return WF.escapeHtml(value === null ? '—' : value);
+      return WF.escapeHtml(value) +
+        ' <span class="proposed-value">' + WF.icon('alert', 12) + 'discovery proposes ' +
+        WF.escapeHtml(change.proposed) + '</span>';
+    }
+
+    function section(title, body, sub) {
+      return '<div class="wf-panel wf-section">' +
+        '<div class="wf-panel-head"><div><div class="wf-panel-title">' + title + '</div>' +
+        (sub ? '<div class="wf-section-sub">' + sub + '</div>' : '') + '</div></div>' + body + '</div>';
+    }
+
+    function renderDetail() {
+      const s = SITE;
+      const phpChange = s.proposed_changes.filter(function (c) { return c.field === 'php_version'; })[0];
+
+      return '' +
+        WF.annotation('<strong>Discovery proposes, the operator confirms.</strong> Confirmed values are never silently ' +
+          'overwritten by a later run. Where a fresh run disagrees with a confirmed value it is shown alongside it as a ' +
+          '<span class="proposed-value">proposal</span> — see <code>php_version</code> below — and the stored value stands ' +
+          'until someone accepts the change.') +
+
+        '<div class="wf-grid wf-grid-2">' +
+
+          section('Identity',
+            '<dl class="wf-dl">' +
+              '<dt><code>site_slug</code></dt><dd><code>' + s.site_slug + '</code></dd>' +
+              '<dt>Display name</dt><dd>' + s.display_name + '</dd>' +
+              '<dt><code>doc_root</code></dt><dd><code>' + s.doc_root + '</code></dd>' +
+              '<dt><code>status</code></dt><dd>' + WF.statusBadge(s.status) + '</dd>' +
+              '<dt><code>discovered_at</code></dt><dd><code>' + s.discovered_at + '</code></dd>' +
+              '<dt>Confirmed</dt><dd>' + WF.statusBadge(s.confirmed ? 'confirmed' : 'proposed') + '</dd>' +
+            '</dl>') +
+
+          section('Runtime',
+            '<dl class="wf-dl">' +
+              '<dt><code>runtime_model</code></dt><dd>' + WF.statusBadge(s.runtime_model) +
+                ' <span class="wf-muted">shared www-data Apache, no per-site isolation</span></dd>' +
+              '<dt><code>php_version</code></dt><dd>' + proposed(s.php_version, phpChange) + '</dd>' +
+              '<dt><code>fpm_socket</code></dt><dd><span class="wf-muted">— not applicable on the legacy model</span></dd>' +
+              '<dt><code>fpm_user</code></dt><dd><span class="wf-muted">— not applicable on the legacy model</span></dd>' +
+              '<dt><code>apache_vhost_path</code></dt><dd><code>' + s.apache_vhost_path + '</code></dd>' +
+            '</dl>' +
+            WF.annotation('Promotion always enforces the <strong>hardened</strong> model on the target, so promoting this ' +
+              'site to a hardened instance creates the per-site user, FPM pool and socket as part of ' +
+              '<code>configure_runtime</code>. Progressive hardening is a side effect of promotion, not a separate task.')) +
+
+          section('WordPress',
+            '<dl class="wf-dl">' +
+              '<dt><code>wp_version</code></dt><dd>' + s.wp_version + '</dd>' +
+              '<dt><code>multisite</code></dt><dd>' + WF.statusBadge(s.multisite ? 'confirmed' : 'inactive',
+                s.multisite ? 'true' : 'false') + '</dd>' +
+              '<dt><code>table_prefix</code></dt><dd><code>' + s.table_prefix + '</code></dd>' +
+              '<dt>Active theme</dt><dd>' + s.active_theme.name + ' <span class="wf-muted">v' +
+                s.active_theme.version + '</span></dd>' +
+            '</dl>' +
+            '<div style="margin-top: var(--space-4)">' + WF.table({
+              columns: [
+                { key: 'name', label: 'Plugin', render: function (v) { return '<code>' + v + '</code>'; } },
+                { key: 'version', label: 'Version', width: '20%' },
+                { key: 'active', label: 'Active', width: '20%', render: function (v) {
+                  return WF.statusBadge(v ? 'active' : 'inactive', v ? 'active' : 'inactive');
+                } },
+              ],
+              rows: s.plugins,
+            }) + '</div>') +
+
+          section('Database',
+            '<dl class="wf-dl">' +
+              '<dt><code>db_name</code></dt><dd><code>' + s.db_name + '</code></dd>' +
+              '<dt><code>db_user</code></dt><dd><code>' + s.db_user + '</code></dd>' +
+              '<dt><code>db_host</code></dt><dd><code>' + s.db_host + '</code></dd>' +
+              '<dt>Password</dt><dd><span class="wf-muted">never read, never stored, never displayed</span></dd>' +
+            '</dl>' +
+            '<div class="no-creds">' + WF.icon('lock', 16) +
+              '<div><strong>No credentials are ever shown or stored</strong> (PRD §9.3). Discovery reads ' +
+              '<code>DB_NAME</code>, <code>DB_USER</code> and <code>DB_HOST</code> from <code>wp-config.php</code> and ' +
+              'deliberately does not read <code>DB_PASSWORD</code>. At promotion time the SSM script fetches the password ' +
+              'itself from Secrets Manager using the target instance role, and it never appears in a command line, a job ' +
+              'log, or this screen.</div></div>') +
+
+          section('Domains',
+            WF.table({
+              columns: [
+                { key: 'domain_name', label: 'domain_name', width: '36%', render: function (v) { return '<code>' + v + '</code>'; } },
+                { key: 'domain_class', label: 'domain_class', render: function (v) { return WF.statusBadge('info', v); } },
+                { key: 'is_apex', label: 'is_apex', render: function (v) {
+                  return v ? WF.statusBadge('confirmed', 'true') : '<span class="wf-muted">false</span>';
+                } },
+                { key: 'ssl_status', label: 'ssl_status', render: function (v) {
+                  return WF.statusBadge(v === 'valid' ? 'passed' : 'unknown', v);
+                } },
+              ],
+              rows: s.domains,
+            }),
+            'One site, many domains. Each carries exactly one of the four classes: ' +
+            '<code>primary-dev</code>, <code>primary-prod</code>, <code>alternate</code>, <code>validation</code>.') +
+
+          section('Instance',
+            '<dl class="wf-dl">' +
+              '<dt>Instance</dt><dd><a href="instances.html"><code>' + s.instance.id + '</code></a> ' +
+                s.instance.name + '</dd>' +
+              '<dt>Intended role</dt><dd>' + WF.statusBadge(s.instance.role) + '</dd>' +
+              '<dt>Placement</dt><dd>' + WF.statusBadge('info', s.instance.placement) + ' — ' +
+                s.instance.sites_on_instance + ' sites share this host</dd>' +
+              '<dt>SSM</dt><dd>' + WF.statusBadge(s.instance.ssm) + '</dd>' +
+            '</dl>') +
+
+          section('Discovery warnings',
+            '<div class="wf-stack">' + s.warnings.map(function (w) {
+              return '<div class="wf-row" style="align-items: flex-start">' + WF.severityChip(w.severity) +
+                '<div style="flex:1; font-size:13px">' + WF.escapeHtml(w.text) + '</div></div>';
+            }).join('') + '</div>',
+            'Surfaced for review rather than resolved by guessing.') +
+
+        '</div>' +
+
+        '<div class="wf-panel">' +
+          '<div class="wf-panel-title" style="margin-bottom: var(--space-3)">Actions</div>' +
+          '<div class="wf-row">' +
+            '<button type="button" class="wf-btn" data-modal="modal-edit">Edit operator-editable fields</button>' +
+            '<button type="button" class="wf-btn wf-btn-primary" data-modal="modal-accept">Accept proposed data (1)</button>' +
+            '<a class="wf-btn" href="scans.html">Run scan</a>' +
+            '<a class="wf-btn" href="backups.html">Backups</a>' +
+            '<a class="wf-btn" href="promotion-create.html">Create promotion plan</a>' +
+          '</div>' +
+        '</div>' +
+
+        WF.modal({
+          id: 'modal-edit',
+          title: 'Edit operator-editable fields',
+          confirmLabel: 'Save',
+          body: '<p>Only fields the operator owns are editable here. Anything discovery derives is read-only and changes ' +
+            'through re-discovery plus confirmation.</p>' +
+            '<div style="margin: var(--space-4) 0">' +
+              '<label class="wf-filter-label" for="e-display">Display name</label>' +
+              '<input class="wf-input" id="e-display" value="' + s.display_name + '" style="margin-bottom: var(--space-3)" />' +
+              '<label class="wf-filter-label" for="e-env">Intended environment</label>' +
+              '<select class="wf-input" id="e-env"><option selected>prod</option><option>dev</option>' +
+                '<option>unknown</option></select>' +
+            '</div>' +
+            WF.annotation('<code>doc_root</code>, <code>db_name</code>, <code>wp_version</code> and the plugin list are ' +
+              '<strong>not</strong> editable. Letting an operator type them in would create a record that claims to ' +
+              'describe the host while describing nothing at all.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-accept',
+          title: 'Accept proposed data',
+          confirmLabel: 'Accept proposal',
+          body: '<p>The most recent discovery run disagrees with one confirmed value.</p>' +
+            WF.table({
+              columns: [
+                { key: 'field', label: 'Field', render: function (v) { return '<code>' + v + '</code>'; } },
+                { key: 'current', label: 'Confirmed value' },
+                { key: 'proposed', label: 'Discovery proposes' },
+              ],
+              rows: s.proposed_changes,
+            }) +
+            '<p style="margin-top: var(--space-3); font-size: 13px">' + WF.escapeHtml(s.proposed_changes[0].note) + '</p>' +
+            WF.annotation('Nothing here was applied automatically. That is the whole point: a discovery run that silently ' +
+              'rewrote a confirmed value would make the confirmation meaningless.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'sites',
+      title: 'SoM Neurology — som-neurology-prod',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() },
+                   { label: 'Sites', href: 'sites.html' },
+                   { label: 'som-neurology-prod' }],
+      actions: '<a class="wf-btn wf-btn-sm" href="sites.html">Back to sites</a>',
+      empty: {
+        icon: 'globe',
+        title: 'This site has no discovered detail yet',
+        message: 'The site was found by an ALB rule or a document-root walk, but the WordPress discovery script has not run against it. Runtime, WordPress and database sections stay empty until it does.',
+        actionLabel: 'Run site discovery',
+      },
+      errorDetail: 'GET /api/sites/som-neurology-prod returned 500.',
+      render: renderDetail,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-modal]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.modal); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>

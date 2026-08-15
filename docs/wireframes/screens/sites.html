@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — WordPress Sites</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .domain-list { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+    .domain-list .wf-muted { font-size: 11px; }
+    .mismatch { border-left: 3px solid var(--severity-critical-dot); padding-left: var(--space-2); }
+  </style>
+</head>
+<body data-screen="sites">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // 12 of the ~65 sites, spanning shared and dedicated instances and both
+    // runtime models (technical_decisions.md §6). Three sites are intended
+    // prod but actually placed on dev infrastructure — the drift case.
+    const DATA = {
+      total: 65,
+      sites: [
+        { site_slug: 'neuro-prod', display: 'Neurology', env: 'prod', instance: 'wp-dev-shared-02',
+          domains: [{ n: 'neuro.ucsdhealth.org', c: 'primary-prod' }], wp_version: '6.5.5',
+          runtime_model: 'legacy', status: 'active', confirmed: true, mismatch: true },
+        { site_slug: 'cardiology-prod', display: 'Cardiology', env: 'prod', instance: 'wp-dev-shared-02',
+          domains: [{ n: 'cardiology.ucsdhealth.org', c: 'primary-prod' }], wp_version: '6.4.3',
+          runtime_model: 'legacy', status: 'active', confirmed: true, mismatch: true },
+        { site_slug: 'ortho-prod', display: 'Orthopaedics', env: 'prod', instance: 'app-legacy-02',
+          domains: [{ n: 'ortho.ucsdhealth.org', c: 'primary-prod' }], wp_version: '6.5.5',
+          runtime_model: 'legacy', status: 'active', confirmed: false, mismatch: true },
+        { site_slug: 'som-pathology-prod', display: 'SoM Pathology', env: 'prod', instance: 'wp-prod-shared-01',
+          domains: [{ n: 'pathology.ucsd.edu', c: 'primary-prod' }, { n: 'path.ucsd.edu', c: 'alternate' }],
+          wp_version: '6.3.1', runtime_model: 'legacy', status: 'stale', confirmed: true, mismatch: false },
+        { site_slug: 'som-neurology-prod', display: 'SoM Neurology', env: 'prod', instance: 'wp-prod-shared-01',
+          domains: [{ n: 'neurology.ucsd.edu', c: 'primary-prod' }], wp_version: '6.5.5',
+          runtime_model: 'legacy', status: 'active', confirmed: true, mismatch: false },
+        { site_slug: 'radiology-prod', display: 'Radiology', env: 'prod', instance: 'wp-prod-shared-01',
+          domains: [{ n: 'radiology.ucsd.edu', c: 'primary-prod' }, { n: 'rad-validate.qiaws.edu', c: 'validation' }],
+          wp_version: '6.5.5', runtime_model: 'legacy', status: 'active', confirmed: true, mismatch: false },
+        { site_slug: 'oncology-prod', display: 'Oncology', env: 'prod', instance: 'wp-prod-dedicated-a',
+          domains: [{ n: 'cancer.ucsdhealth.org', c: 'primary-prod' }, { n: 'ucsdhealth.org', c: 'alternate' }],
+          wp_version: '6.5.5', runtime_model: 'hardened', status: 'active', confirmed: true, mismatch: false },
+        { site_slug: 'neuro-dev', display: 'Neurology (dev)', env: 'dev', instance: 'wp-dev-shared-01',
+          domains: [{ n: 'neuro-dev.qiaws.edu', c: 'primary-dev' }], wp_version: '6.5.5',
+          runtime_model: 'hardened', status: 'active', confirmed: true, mismatch: false },
+        { site_slug: 'cardiology-dev', display: 'Cardiology (dev)', env: 'dev', instance: 'wp-dev-shared-01',
+          domains: [{ n: 'cardio-dev.qiaws.edu', c: 'primary-dev' }], wp_version: '6.4.3',
+          runtime_model: 'hardened', status: 'active', confirmed: true, mismatch: false },
+        { site_slug: 'peds-research-dev', display: 'Paediatric Research (dev)', env: 'dev', instance: 'wp-dev-shared-01',
+          domains: [{ n: 'peds-dev.qiaws.edu', c: 'primary-dev' }], wp_version: null,
+          runtime_model: 'hardened', status: 'failed', confirmed: false, mismatch: false },
+        { site_slug: 'ucsdh-legacy-clinic', display: 'Legacy Clinic', env: 'unknown', instance: 'app-legacy-02',
+          domains: [{ n: 'legacy-dev.qiaws.edu', c: 'primary-dev' }], wp_version: '5.9.8',
+          runtime_model: 'legacy', status: 'stale', confirmed: false, mismatch: false },
+        { site_slug: 'ortho-dev', display: 'Orthopaedics (dev)', env: 'dev', instance: 'wp-dev-shared-02',
+          domains: [{ n: 'ortho-dev.qiaws.edu', c: 'primary-dev' }], wp_version: '6.5.5',
+          runtime_model: 'legacy', status: 'active', confirmed: true, mismatch: false },
+      ],
+    };
+
+    let filters = { env: 'all', instance: 'all', confirmed: 'all' };
+
+    function instances() {
+      const seen = [];
+      DATA.sites.forEach(function (s) { if (seen.indexOf(s.instance) === -1) seen.push(s.instance); });
+      return ['all'].concat(seen.sort());
+    }
+
+    function visible() {
+      return DATA.sites.filter(function (s) {
+        if (filters.env !== 'all' && s.env !== filters.env) return false;
+        if (filters.instance !== 'all' && s.instance !== filters.instance) return false;
+        if (filters.confirmed === 'confirmed' && !s.confirmed) return false;
+        if (filters.confirmed === 'proposed' && s.confirmed) return false;
+        return true;
+      });
+    }
+
+    function renderSites() {
+      const rows = visible();
+      const mismatched = DATA.sites.filter(function (s) { return s.mismatch; }).length;
+
+      return '' +
+        WF.alert('<strong>' + mismatched + ' sites are intended for production but are placed on development ' +
+          'infrastructure.</strong> They are flagged in the Instance column and detailed on ' +
+          '<a href="topology.html">Topology &amp; Drift</a>.', 'danger', false) +
+
+        '<div class="wf-section" style="margin-top: var(--space-4)">' +
+          WF.filterBar([
+            { id: 'f-env', label: 'Environment (intended)', type: 'select', value: filters.env,
+              options: ['all', 'dev', 'prod', 'unknown'] },
+            { id: 'f-instance', label: 'Instance', type: 'select', value: filters.instance, options: instances() },
+            { id: 'f-confirmed', label: 'Confirmation', type: 'select', value: filters.confirmed,
+              options: [{ value: 'all', label: 'all' }, { value: 'confirmed', label: 'confirmed' },
+                        { value: 'proposed', label: 'proposed (unconfirmed)' }] },
+          ]) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">WordPress sites</div>' +
+            '<div class="wf-section-sub">' + rows.length + ' of ' + DATA.sites.length + ' loaded · ' +
+              DATA.total + ' total in this workspace</div>' +
+          '</div></div>' +
+          WF.table({
+            rowHref: function () { return 'site-detail.html'; },
+            columns: [
+              { key: 'site_slug', label: 'Site slug', width: '14%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'display', label: 'Display name', width: '14%' },
+              { key: 'env', label: 'Environment', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'instance', label: 'Instance', width: '14%', render: function (v, r) {
+                return r.mismatch
+                  ? '<div class="mismatch"><code>' + v + '</code>' + '<div>' + WF.severityChip('critical') +
+                    ' on dev infra</div></div>'
+                  : '<code>' + v + '</code>';
+              } },
+              { key: 'domains', label: 'Domains', width: '20%', render: function (v) {
+                return '<div class="domain-list">' + v.map(function (d) {
+                  return '<div>' + d.n + ' <span class="wf-muted">' + d.c + '</span></div>';
+                }).join('') + '</div>';
+              } },
+              { key: 'wp_version', label: 'WP', render: function (v) {
+                return v ? v : '<span class="wf-muted">unknown</span>';
+              } },
+              { key: 'runtime_model', label: 'Runtime', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'status', label: 'Status', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'confirmed', label: 'Confirmed', render: function (v) {
+                return WF.statusBadge(v ? 'confirmed' : 'proposed');
+              } },
+            ],
+            rows: rows,
+          }) +
+        '</div>' +
+
+        WF.annotation('Rows are clickable and lead to <a href="site-detail.html">site-detail.html</a>. The ' +
+          '<strong>Environment</strong> column is the <em>intended</em> environment the operator confirmed; the ' +
+          '<strong>Instance</strong> column is where the site actually runs. Keeping them side by side is what makes a ' +
+          'production site sitting on <code>wp-dev-shared-02</code> obvious at a glance instead of requiring a cross-reference.') +
+
+        WF.annotation('Runtime models are genuinely mixed across the fleet — <code>hardened</code> means a per-site user, ' +
+          'FPM pool and socket; <code>legacy</code> means the old shared <code>www-data</code> Apache model. Promotion ' +
+          'always enforces the hardened model on the target, so this column also reads as a progressive-hardening ' +
+          'progress bar for the fleet.');
+    }
+
+    WF.initScreen({
+      active: 'sites',
+      title: 'WordPress Sites',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Sites' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm">Export CSV</button>' +
+               '<a class="wf-btn wf-btn-sm wf-btn-primary" href="instances.html">Run Site Discovery</a>',
+      empty: {
+        icon: 'globe',
+        title: 'No WordPress sites discovered yet',
+        message: 'Infrastructure discovery found instances but site discovery has not run. Site discovery is an SSM script that walks each document root; it needs the SSM agent online.',
+        actionLabel: 'Run Site Discovery',
+      },
+      errorDetail: 'GET /api/sites returned 500. The site inventory could not be loaded.',
+      render: renderSites,
+      afterRender: function () {
+        ['env', 'instance', 'confirmed'].forEach(function (key) {
+          const el = document.getElementById('f-' + key);
+          if (el) el.addEventListener('change', function () { filters[key] = el.value; WF.setState('default'); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
