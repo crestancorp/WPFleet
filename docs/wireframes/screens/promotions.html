@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Promotions</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .dir { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: 11.5px; }
+    .dir-up { color: var(--status-danger-text); }
+    .dir-down { color: var(--status-info-text); }
+    .needs-you { border-left: 3px solid var(--status-warning-dot); padding-left: var(--space-2); }
+  </style>
+</head>
+<body data-screen="promotions">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // 9 plans covering 8 distinct states from the 17-state vocabulary,
+    // including awaiting_external_dns and rollback_required.
+    const PLANS = [
+      { id: 'PP-2026-0047', source: 'neuro-dev', target: 'neuro-prod', direction: 'dev_to_prod',
+        status: 'draft', created: '2026-08-15T14:22:03+00:00', updated: '2026-08-15T14:22:03+00:00',
+        note: 'Not yet submitted for scan or approval' },
+
+      { id: 'PP-2026-0046', source: 'cardiology-dev', target: 'cardiology-prod', direction: 'dev_to_prod',
+        status: 'awaiting_scan', created: '2026-08-15T13:40:11+00:00', updated: '2026-08-15T13:41:02+00:00',
+        note: 'Source scan is 22 days old; freshness window is 14 days' },
+
+      { id: 'PP-2026-0045', source: 'ortho-dev', target: 'ortho-prod', direction: 'dev_to_prod',
+        status: 'awaiting_approval', created: '2026-08-15T12:55:40+00:00', updated: '2026-08-15T13:12:19+00:00',
+        note: 'Plan generated and preconditions passed; needs operator approval with MFA' },
+
+      { id: 'PP-2026-0044', source: 'radiology-dev', target: 'radiology-prod', direction: 'dev_to_prod',
+        status: 'approved', created: '2026-08-15T11:02:07+00:00', updated: '2026-08-15T11:31:55+00:00',
+        note: 'Immutable. Ready to execute or dry run' },
+
+      { id: 'PP-2026-0043', source: 'neuro-dev', target: 'neuro-prod', direction: 'dev_to_prod',
+        status: 'awaiting_external_dns', created: '2026-08-15T08:14:22+00:00', updated: '2026-08-15T09:12:00+00:00',
+        note: 'Record change submitted to UCSD Health Network Services; expected lead time 2 business days' },
+
+      { id: 'PP-2026-0042', source: 'oncology-prod', target: 'oncology-dev', direction: 'prod_to_dev',
+        status: 'running', created: '2026-08-15T14:01:00+00:00', updated: '2026-08-15T14:29:41+00:00',
+        note: 'Executing step 4 of 17 — backup_target_files' },
+
+      { id: 'PP-2026-0041', source: 'som-neurology-dev', target: 'som-neurology-prod', direction: 'dev_to_prod',
+        status: 'rollback_required', created: '2026-08-14T21:10:03+00:00', updated: '2026-08-14T22:47:38+00:00',
+        note: 'post_activation_check returned HTTP 502 after mutations began; rollback has NOT been started' },
+
+      { id: 'PP-2026-0039', source: 'peds-research-dev', target: 'peds-research-prod', direction: 'dev_to_prod',
+        status: 'completed', created: '2026-08-13T09:00:00+00:00', updated: '2026-08-13T10:14:52+00:00',
+        note: 'Production hostname reached the approved path and passed post-cutover validation' },
+
+      { id: 'PP-2026-0038', source: 'legacy-clinic-dev', target: 'legacy-clinic-prod', direction: 'dev_to_prod',
+        status: 'cancelled', created: '2026-08-12T15:33:12+00:00', updated: '2026-08-12T16:02:44+00:00',
+        note: 'Cancelled before any mutation; target site retired instead' },
+    ];
+
+    const NEEDS_ACTION = ['awaiting_approval', 'rollback_required', 'awaiting_external_dns', 'awaiting_dns_submission'];
+
+    let filters = { status: 'all', direction: 'all' };
+
+    function visible() {
+      return PLANS.filter(function (p) {
+        if (filters.status !== 'all' && p.status !== filters.status) return false;
+        if (filters.direction !== 'all' && p.direction !== filters.direction) return false;
+        return true;
+      });
+    }
+
+    function direction(v) {
+      return v === 'dev_to_prod'
+        ? '<span class="dir dir-up">' + WF.icon('arrowUp', 12) + 'dev_to_prod</span>'
+        : '<span class="dir dir-down">' + WF.icon('archive', 12) + 'prod_to_dev</span>';
+    }
+
+    function renderPromotions() {
+      const rows = visible();
+      const needing = PLANS.filter(function (p) { return NEEDS_ACTION.indexOf(p.status) !== -1; });
+
+      return '' +
+        (needing.length
+          ? WF.alert('<strong>' + needing.length + ' plans are waiting on a person, not on the system.</strong> ' +
+              'One needs approval, one is blocked on an external DNS team, and one has begun mutating and requires ' +
+              'a rollback decision.', 'warning', false)
+          : '') +
+
+        '<div class="wf-grid wf-grid-4" style="margin: var(--space-4) 0">' +
+          WF.card({ title: 'Awaiting approval', value: '1', subtitle: 'dev_to_prod, MFA required', tone: 'warning' }) +
+          WF.card({ title: 'Approved, ready', value: '1', subtitle: 'immutable plan, execute or dry run', tone: 'success' }) +
+          WF.card({ title: 'Rollback required', value: '1', subtitle: 'mutations began, cutover failed', tone: 'critical' }) +
+          WF.card({ title: 'Executing now', value: '1', subtitle: 'prod_to_dev sync, step 4 of 17', tone: 'info' }) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-status', label: 'Status', type: 'select', value: filters.status,
+              options: ['all'].concat(WF.PROMOTION_STATES) },
+            { id: 'f-direction', label: 'Direction', type: 'select', value: filters.direction,
+              options: ['all', 'dev_to_prod', 'prod_to_dev'] },
+          ]) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Promotion plans</div>' +
+            '<div class="wf-section-sub">' + rows.length + ' of ' + PLANS.length + ' shown. The status filter carries ' +
+              'all 17 canonical states, whether or not a plan currently sits in one.</div></div></div>' +
+          WF.table({
+            columns: [
+              { key: 'id', label: 'Plan ID', width: '12%', render: function (v, r) {
+                const href = r.status === 'draft' || r.status === 'awaiting_approval'
+                  ? 'promotion-review.html' : 'promotion-detail.html';
+                return '<a href="' + href + '"><code>' + v + '</code></a>';
+              } },
+              { key: 'source', label: 'Source site', width: '14%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'target', label: 'Target', width: '14%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'direction', label: 'Direction', width: '12%', render: direction },
+              { key: 'status', label: 'Status', width: '14%', render: function (v) {
+                const badge = WF.statusBadge(v);
+                return NEEDS_ACTION.indexOf(v) !== -1 ? '<div class="needs-you">' + badge + '</div>' : badge;
+              } },
+              { key: 'note', label: 'Where it stands' },
+              { key: 'created', label: 'Created', width: '13%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'updated', label: 'Last updated', width: '13%', render: function (v) { return '<code>' + v + '</code>'; } },
+            ],
+            rows: rows,
+            emptyMessage: 'No plans match this filter',
+          }) +
+        '</div>' +
+
+        WF.annotation('<strong>A plan becomes immutable the moment it is approved.</strong> Nothing about it can be edited ' +
+          'afterwards — not the database strategy, not the exclusion patterns, not the target. Any material change requires ' +
+          'a <em>new</em> plan, which re-enters the approval gate. This is what makes an approval mean something: the ' +
+          'artefact that runs is provably the artefact that was reviewed.') +
+
+        WF.annotation('<strong>The two directions are not symmetric.</strong> <code>dev_to_prod</code> requires a fresh, ' +
+          'passing scan and an explicit approval with MFA, because it puts new content in front of the public. ' +
+          '<code>prod_to_dev</code> requires <strong>neither</strong> — no scan gate and no approval gate — because it ' +
+          'copies production content downward and the only environment at risk is development. Treating them the same ' +
+          'would either make routine dev refreshes painful or make production cutovers dangerously easy.');
+    }
+
+    WF.initScreen({
+      active: 'promotions',
+      title: 'Promotions',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Promotions' }],
+      actions: '<a class="wf-btn wf-btn-sm wf-btn-primary" href="promotion-create.html">New promotion plan</a>',
+      empty: {
+        icon: 'arrowUp',
+        title: 'No promotion plans yet',
+        message: 'Nothing has been planned for this workspace. A plan captures the source, target, database strategy and exclusions, and is reviewed before anything executes.',
+        actionLabel: 'Create the first plan',
+      },
+      errorDetail: 'GET /api/promotions returned 500. No plan was modified.',
+      render: renderPromotions,
+      afterRender: function () {
+        ['status', 'direction'].forEach(function (key) {
+          const el = document.getElementById('f-' + key);
+          if (el) el.addEventListener('change', function () { filters[key] = el.value; WF.setState('default'); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>

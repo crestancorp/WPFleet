@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — New Promotion Plan</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .field { margin-bottom: var(--space-5); }
+    .field > label { display: block; margin-bottom: var(--space-1); font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+    .field .hint { margin-top: var(--space-1); font-size: 12px; color: var(--text-muted); }
+    .readonly-derived {
+      display: inline-flex; align-items: center; gap: var(--space-2);
+      padding: var(--space-2) var(--space-4);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .strategy-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+    .strategy-card {
+      flex: 1 1 260px;
+      padding: var(--space-4);
+      border: 2px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .strategy-card.is-on { border-color: var(--primary-600); background: var(--primary-50); }
+    .strategy-card b { display: block; margin-bottom: var(--space-1); font-size: 13px; }
+    .strategy-card .wf-muted { font-size: 12px; }
+    .table-scroll { max-height: 320px; overflow-y: auto; }
+    .gate-summary { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-2); }
+  </style>
+</head>
+<body data-screen="promotion-create">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    const SITES = {
+      dev: ['neuro-dev', 'cardiology-dev', 'ortho-dev', 'radiology-dev', 'peds-research-dev', 'som-neurology-dev'],
+      prod: ['neuro-prod', 'cardiology-prod', 'ortho-prod', 'radiology-prod', 'oncology-prod', 'som-neurology-prod'],
+    };
+
+    // Standard WordPress core tables plus two plugin tables actually
+    // present on this site.
+    const TABLES = [
+      { name: 'wp_som_posts', rows: '18,442', size: '184 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_postmeta', rows: '96,318', size: '312 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_terms', rows: '812', size: '2 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_term_taxonomy', rows: '812', size: '2 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_term_relationships', rows: '24,109', size: '9 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_termmeta', rows: '104', size: '1 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_comments', rows: '1,204', size: '14 MB', mode: 'deny', kind: 'core' },
+      { name: 'wp_som_commentmeta', rows: '3,890', size: '4 MB', mode: 'deny', kind: 'core' },
+      { name: 'wp_som_options', rows: '1,477', size: '18 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_links', rows: '0', size: '0 MB', mode: 'allow', kind: 'core' },
+      { name: 'wp_som_users', rows: '38', size: '1 MB', mode: 'deny', kind: 'core' },
+      { name: 'wp_som_usermeta', rows: '622', size: '2 MB', mode: 'deny', kind: 'core' },
+      { name: 'wp_som_cf7_submissions', rows: '9,441', size: '64 MB', mode: 'deny', kind: 'plugin (contact-form-7)' },
+      { name: 'wp_som_yoast_indexable', rows: '18,510', size: '41 MB', mode: 'allow', kind: 'plugin (wordpress-seo)' },
+    ];
+
+    const DEFAULT_EXCLUSIONS = [
+      'wp-content/cache/**',
+      'wp-content/uploads/backups/**',
+      'wp-content/debug.log',
+      '**/*.sql',
+      '**/.git/**',
+      'wp-config.php',
+    ].join('\n');
+
+    let state = { source: 'neuro-dev', target: 'neuro-prod', dbStrategy: 'full', media: 'sync_missing' };
+
+    function derivedDirection() {
+      const sourceIsDev = SITES.dev.indexOf(state.source) !== -1;
+      const targetIsProd = SITES.prod.indexOf(state.target) !== -1;
+      if (sourceIsDev && targetIsProd) return 'dev_to_prod';
+      if (!sourceIsDev && !targetIsProd) return 'prod_to_dev';
+      return 'invalid';
+    }
+
+    function targetOptions() {
+      return SITES.dev.indexOf(state.source) !== -1 ? SITES.prod : SITES.dev;
+    }
+
+    function renderCreate() {
+      const dir = derivedDirection();
+      const isUp = dir === 'dev_to_prod';
+
+      return '' +
+        '<div class="wf-grid wf-grid-2">' +
+
+          '<div class="wf-panel">' +
+            '<div class="wf-panel-title" style="margin-bottom: var(--space-4)">Source and target</div>' +
+
+            '<div class="field">' +
+              '<label for="src">Source site</label>' +
+              '<select class="wf-input" id="src">' +
+                SITES.dev.concat(SITES.prod).map(function (s) {
+                  return '<option' + (s === state.source ? ' selected' : '') + '>' + s + '</option>';
+                }).join('') +
+              '</select>' +
+              '<div class="hint">Content is copied <em>from</em> here. Nothing on the source is modified except a ' +
+                'maintenance lock during <code>lock_source</code>.</div>' +
+            '</div>' +
+
+            '<div class="field">' +
+              '<label for="tgt">Target site</label>' +
+              '<select class="wf-input" id="tgt">' +
+                targetOptions().map(function (s) {
+                  return '<option' + (s === state.target ? ' selected' : '') + '>' + s + '</option>';
+                }).join('') +
+              '</select>' +
+              '<div class="hint">Filtered to the opposite environment. A dev source can only target prod, and vice ' +
+                'versa — same-environment copies are not promotions and are not offered here.</div>' +
+            '</div>' +
+
+            '<div class="field">' +
+              '<label>Direction (derived)</label>' +
+              '<div class="readonly-derived">' + WF.icon(isUp ? 'arrowUp' : 'archive', 14) + dir + '</div>' +
+              '<div class="hint">Read-only. Direction is a consequence of the two sites, never a separate choice — ' +
+                'letting an operator set it independently would allow a plan whose declared direction contradicts what ' +
+                'it actually does.</div>' +
+              '<div class="gate-summary">' +
+                (isUp
+                  ? WF.statusBadge('awaiting_scan', 'fresh scan required') + WF.statusBadge('awaiting_approval', 'approval + MFA required')
+                  : WF.statusBadge('passed', 'no scan gate') + WF.statusBadge('passed', 'no approval gate')) +
+              '</div>' +
+            '</div>' +
+
+            WF.annotation(isUp
+              ? '<code>dev_to_prod</code> puts new content in front of the public, so it needs <strong>both</strong> a ' +
+                'fresh non-expired scan and an explicit approval with MFA.'
+              : '<code>prod_to_dev</code> needs <strong>no scan and no approval gate</strong>. It copies production ' +
+                'content downward; the only environment at risk is development.') +
+          '</div>' +
+
+          '<div class="wf-panel">' +
+            '<div class="wf-panel-title" style="margin-bottom: var(--space-4)">Media and files</div>' +
+
+            '<div class="field">' +
+              '<label for="media">Media strategy</label>' +
+              '<select class="wf-input" id="media">' +
+                '<option value="sync_missing" selected>Sync missing — copy uploads present on source and absent on target</option>' +
+                '<option value="full_replace">Full replace — mirror the source uploads directory exactly, deleting extras</option>' +
+                '<option value="skip">Skip media — copy no uploads at all</option>' +
+              '</select>' +
+              '<div class="hint">Uploads are the bulk of transfer time. <code>Full replace</code> deletes target-only ' +
+                'media, which is correct for a true mirror and destructive for a target that has its own uploads.</div>' +
+            '</div>' +
+
+            '<div class="field">' +
+              '<label for="excl">File exclusion patterns</label>' +
+              '<textarea class="wf-input" id="excl" rows="8" style="min-height:180px">' +
+                WF.escapeHtml(DEFAULT_EXCLUSIONS) + '</textarea>' +
+              '<div class="hint">One glob per line, relative to the document root. ' +
+                '<code>wp-config.php</code> is excluded by default and should stay excluded — the target\'s own database ' +
+                'credentials and salts live in it, and overwriting it with the source copy points production at the dev ' +
+                'database. <code>transform_config</code> rewrites the target config instead.</div>' +
+            '</div>' +
+          '</div>' +
+
+        '</div>' +
+
+        '<div class="wf-panel wf-section">' +
+          '<div class="wf-panel-head">' +
+            '<div><div class="wf-panel-title">Database strategy</div>' +
+            '<div class="wf-section-sub">How the source database is applied to the target.</div></div>' +
+          '</div>' +
+
+          '<div class="strategy-row">' +
+            '<label class="strategy-card' + (state.dbStrategy === 'full' ? ' is-on' : '') + '">' +
+              '<input type="radio" name="dbstrat" value="full"' + (state.dbStrategy === 'full' ? ' checked' : '') + ' /> ' +
+              '<b>Full replace</b>' +
+              '<span class="wf-muted">Drop and re-import every table from the source. Simplest and most predictable; ' +
+              'target-only data — comments, users, form submissions accumulated on production — is lost.</span>' +
+            '</label>' +
+            '<label class="strategy-card' + (state.dbStrategy === 'selective' ? ' is-on' : '') + '">' +
+              '<input type="radio" name="dbstrat" value="selective"' + (state.dbStrategy === 'selective' ? ' checked' : '') + ' /> ' +
+              '<b>Selective</b>' +
+              '<span class="wf-muted">Choose per table. Preserves production-side data that must not be overwritten, ' +
+              'at the cost of a table list that has to stay correct as plugins change.</span>' +
+            '</label>' +
+          '</div>' +
+
+          (state.dbStrategy === 'selective'
+            ? '<div style="margin-top: var(--space-5)">' +
+                '<div class="wf-section-sub" style="margin-bottom: var(--space-3)">' +
+                  'Pre-populated with the standard WordPress tables for prefix <code>wp_som_</code> plus the plugin ' +
+                  'tables discovered on this site. Defaults deny the tables that normally hold production-side data.' +
+                '</div>' +
+                '<div class="table-scroll">' + WF.table({
+                  columns: [
+                    { key: 'name', label: 'Table', width: '32%', render: function (v) { return '<code>' + v + '</code>'; } },
+                    { key: 'kind', label: 'Origin', width: '22%' },
+                    { key: 'rows', label: 'Rows' },
+                    { key: 'size', label: 'Size' },
+                    { key: 'mode', label: 'Allow / deny', width: '22%', render: function (v, r) {
+                      return '<div class="wf-row">' +
+                        '<label><input type="radio" name="t-' + r.name + '"' + (v === 'allow' ? ' checked' : '') +
+                          ' /> allow</label>' +
+                        '<label><input type="radio" name="t-' + r.name + '"' + (v === 'deny' ? ' checked' : '') +
+                          ' /> deny</label></div>';
+                    } },
+                  ],
+                  rows: TABLES,
+                }) + '</div>' +
+                WF.annotation('<code>wp_som_users</code>, <code>wp_som_usermeta</code>, the comment tables and ' +
+                  '<code>wp_som_cf7_submissions</code> default to <strong>deny</strong>. Those hold data that only exists ' +
+                  'on production — real accounts, real comments, real form submissions — and a dev copy would silently ' +
+                  'destroy them.') +
+              '</div>'
+            : WF.annotation('Full replace drops and re-imports every table. On a <code>dev_to_prod</code> plan that ' +
+                'deletes production comments, user accounts and form submissions. Choose <strong>Selective</strong> if the ' +
+                'target has accumulated data of its own.')) +
+        '</div>' +
+
+        '<div class="wf-panel wf-section">' +
+          '<div class="wf-row">' +
+            '<a class="wf-btn" href="promotions.html">Cancel</a>' +
+            '<div class="wf-spacer"></div>' +
+            '<button type="button" class="wf-btn">Save draft</button>' +
+            '<a class="wf-btn wf-btn-primary" href="promotion-review.html">Generate Plan</a>' +
+          '</div>' +
+          '<div class="wf-section-sub" style="margin-top: var(--space-3)">Generating the plan resolves the source and ' +
+            'target inventory, expands the exclusion globs, computes the transfer size and evaluates every precondition. ' +
+            'It does not execute anything.</div>' +
+        '</div>' +
+
+        WF.annotation('<strong>Once approved, this plan is immutable.</strong> Every field on this form is frozen at ' +
+          'approval time. Changing the database strategy, the exclusions, or the target afterwards requires generating a ' +
+          '<em>new</em> plan and approving that — there is no edit-in-place path, because the artefact that runs has to be ' +
+          'provably the artefact that was reviewed.');
+    }
+
+    WF.initScreen({
+      active: 'promotions',
+      title: 'New Promotion Plan',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() },
+                   { label: 'Promotions', href: 'promotions.html' },
+                   { label: 'New plan' }],
+      empty: {
+        icon: 'arrowUp',
+        title: 'No eligible sites',
+        message: 'A promotion needs a confirmed source and a confirmed target in opposite environments. No such pair exists in this workspace yet.',
+        actionLabel: 'Review site classifications',
+      },
+      errorDetail: 'POST /api/promotions/plan returned 500. No plan was created.',
+      render: renderCreate,
+      afterRender: function (page) {
+        const src = document.getElementById('src');
+        const tgt = document.getElementById('tgt');
+        if (src) src.addEventListener('change', function () {
+          state.source = src.value;
+          state.target = targetOptions()[0];
+          WF.setState('default');
+        });
+        if (tgt) tgt.addEventListener('change', function () { state.target = tgt.value; WF.setState('default'); });
+        page.querySelectorAll('[name="dbstrat"]').forEach(function (radio) {
+          radio.addEventListener('change', function () { state.dbStrategy = radio.value; WF.setState('default'); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
