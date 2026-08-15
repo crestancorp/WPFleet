@@ -21,9 +21,9 @@
 
 | # | Sprint | Impl. phases | Size | Status |
 |---|---|---|---|---|
-| 1 | Foundation & read-only AWS discovery | 0.2, 1, 2, 3.1 | — | ✅ **Code done** · feedback iteration **pending** |
-| 2 | Feedback remediation & security gate | — | 2–3d | Next |
-| 3 | UI wireframes & prototype lock | — | 2d | |
+| 1 | Foundation & read-only AWS discovery | 0.2, 1, 2, 3.1 | — | ✅ **Complete** (feedback closed in Sprint 2) |
+| 2 | Feedback remediation & security gate | — | 2–3d | ✅ **Complete** — 27/29 findings closed, 581 tests green |
+| 3 | UI wireframes & prototype lock | — | 2d | **Next** — tasks in [sprint3_tasks.md](sprint3_tasks.md) |
 | 4 | WordPress discovery | 3.2–3.4 | 3d | |
 | 5 | Topology mapping & drift detection | 4 | 3–4d | |
 | 6 | Scanning, backup & restore | 5, 6 | 4d | |
@@ -40,15 +40,24 @@ Everything that touches the real AWS account — provisioning, deployment, disco
 
 **Scope is exactly as written in [sprint1.md](sprint1.md); nothing in it is restated or revised here.** Tasks 1–20: monorepo scaffold, config/DB engine, 12 SQLAlchemy models, Alembic migrations, security core, auth API, audit log, job engine + 17-state machine, job runner, workspace API, frontend skeleton, AWS client factory, EC2/SSM/ALB/RDS discovery, SSM executor, discovery orchestration, instances dashboard.
 
-**Status:** Code complete — 333/333 backend tests passing, independently re-run and confirmed in `sprint1_feedback.md` §1. Marked **done**.
+**Status:** ✅ **Complete.** Code complete at 333/333 backend tests, independently re-run and confirmed in `sprint1_feedback.md` §1. The review findings it left open were closed in Sprint 2.
 
-**Open against its own definition of done:**
-- Task 20's real-AWS discovery run (**C2**) was never executed. **Deliberately moved to Sprint 9**, not carried as a Sprint 2 debt.
-- All other findings in `sprint1_feedback.md` → **Sprint 2**.
+**Resolved against its own definition of done:**
+- Task 20's real-AWS discovery run (**C2**) was never executed. **Deliberately moved to Sprint 9**, not carried as a Sprint 2 debt. The tracking records that wrongly claimed it complete were corrected (R2).
+- All other findings in `sprint1_feedback.md` → closed in **Sprint 2**.
 
 ---
 
-## Sprint 2 — Feedback remediation & security gate
+## Sprint 2 — Feedback remediation & security gate ✅
+
+**Status: complete.** Executed as tasks R1–R28 in [sprint1_feedback_resolve.md](sprint1_feedback_resolve.md); per-task evidence in `backend/tests/RESULTS.md` and `status.md`.
+
+**Outcome:**
+- **27 of 29 findings closed** — C1, C3, C4, H1–H5, M1–M10, L1–L6, L8–L10.
+- **2 deferred with a named sprint:** C2 (real-AWS discovery run) → Sprint 9 · L7 (DB-level audit append-only constraint) → Sprint 8.
+- Test suite **333 → 581 passing, 0 failing**.
+- `scripts/closeout_probes.py` added: boots a real uvicorn server and re-runs the reviewer's checks over HTTP. **16/16 pass.** Re-run it before Sprint 9.
+- The probes caught **two bugs the green suite missed**: every runner-dispatched discovery job failed on a `running → running` transition (only the inline path was tested), and `alb_discovery.py` had lost its module-level `logger`, so the paginator-fallback path raised `NameError`. Both fixed, the first with a regression test.
 
 **Goal:** Close every finding from `sprint1_feedback.md` that does not require a real AWS account, so no later sprint builds on a broken foundation.
 
@@ -58,17 +67,19 @@ Everything that touches the real AWS account — provisioning, deployment, disco
 - **Medium:** M1/M2 reconcile the promotion state set and rollback edges with PRD §9.8 · M3 startup guard on default `SECRET_KEY` · M4–M10 as listed.
 - **Low:** L1 `git init` + first commit (20 tasks currently have no history — do this first) · L2 dedupe `status.md` · L4 fix the dual-import boilerplate · L5 drop the `/api/v1/*` double-mount · L6 real actor on confirm audit · L9 JSON 404s for `/api/*`.
 
-**Exit criteria:**
-- Every router returns 401 without a token, proven by test.
-- No secret literal from the fixture pack survives redaction.
-- Job runner starts with the app; discovery runs asynchronously through it.
-- Full suite green; RESULTS.md rows for each finding; repo under version control.
+**Exit criteria — all met:**
+- ✅ Every router returns 401 without a token, proven by test (`test_api_auth_enforcement.py`, plus a route-walking test so new routers cannot regress silently).
+- ✅ No secret literal from the fixture pack survives redaction — all seven rows of the reviewer's leak table redact.
+- ✅ Job runner starts with the app via `lifespan`; discovery runs asynchronously through it, returning `202`.
+- ✅ Full suite green (581 passed); RESULTS.md rows for every finding; repo under version control.
 
 **Not in scope:** C2 (real-AWS run) → Sprint 9. L7 (DB-level audit append-only constraint) → Sprint 8. L10 (`scripts/`, `deploy/`, `docs/` contents) → filled by the sprints that own them.
 
 ---
 
-## Sprint 3 — UI wireframes & prototype lock
+## Sprint 3 — UI wireframes & prototype lock ← **next**
+
+**Task breakdown:** [sprint3_tasks.md](sprint3_tasks.md) — 15 self-contained tasks (T1–T15).
 
 **Goal:** Lock the complete UI surface as a static clickable prototype before any more screens are coded, so Sprints 4–8 build against an approved design instead of inventing one per feature.
 
@@ -206,7 +217,9 @@ The Aug 31 target from PRD §18 is superseded. It was never a hard deadline (`de
 |---|---|
 | `sprint_plan.md` | **Authoritative schedule.** |
 | `sprint1.md` | Sprint 1's task detail, preserved verbatim as the record of what was built. |
-| `sprint1_feedback.md` | Sprint 2's backlog. |
+| `sprint1_feedback.md` | Sprint 2's backlog. Closed — see below. |
+| `sprint1_feedback_resolve.md` | Sprint 2's task breakdown (R1–R28). Complete. |
+| `sprint3_tasks.md` | Sprint 3's task breakdown (T1–T15). Next up. |
 | `implementation_plan.md` | Per-phase technical detail, unchanged except the sprint-mapping amendment at its head. |
 | `development_plan.md` | Superseded as a calendar; retains the risk and flexibility principles. |
 | `technical_decisions.md` | Locked, with one recorded amendment to §8 (mocked AWS is now in scope for Sprints 2–8). |
