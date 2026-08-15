@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Security Scans</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .gate {
+      display: flex; gap: var(--space-5); align-items: center;
+      padding: var(--space-5);
+      border: 2px solid var(--severity-critical-border);
+      border-left: 8px solid var(--severity-critical-dot);
+      border-radius: var(--radius-md);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+    }
+    .gate-icon { flex: none; }
+    .gate-title { font-size: 16px; font-weight: 800; margin-bottom: var(--space-1); }
+    .sev-counts { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+    .sev-count { display: flex; align-items: baseline; gap: var(--space-2); }
+    .sev-count b { font-size: 22px; }
+    .path { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; }
+    .fp-toggle { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 12px; white-space: nowrap; }
+    .engine-line { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+  </style>
+</head>
+<body data-screen="scans">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // The four scan types are the real ones. The selected site's scan is
+    // deliberately EXPIRED, so the promotion gate is visible.
+    const SCAN_TYPES = [
+      { key: 'core_checksums', label: 'Core checksums', desc: 'Compares every WordPress core file against the checksums published for this exact version.' },
+      { key: 'plugin_integrity', label: 'Plugin integrity', desc: 'Compares installed plugin files against the wordpress.org release for the installed version.' },
+      { key: 'suspicious_php', label: 'Suspicious PHP', desc: 'Signature and heuristic match for webshells, obfuscated eval, and PHP under upload directories.' },
+      { key: 'permissions', label: 'File permissions', desc: 'World-writable files, unexpected ownership, and executable bits under the document root.' },
+    ];
+
+    const DATA = {
+      sites: ['som-neurology-prod', 'neuro-prod', 'cardiology-prod', 'oncology-prod', 'peds-research-dev'],
+      selected: 'som-neurology-prod',
+
+      latest: {
+        id: 'SCAN-2026-0771',
+        status: 'completed',
+        started: '2026-07-24T03:15:00+00:00',
+        finished: '2026-07-24T03:19:41+00:00',
+        age_days: 22,
+        expiry_days: 14,
+        expired: true,
+        engine: 'wpfleet-scan',
+        engine_version: '0.4.2',
+        signature_version: '2026.07.19',
+        types_run: ['core_checksums', 'plugin_integrity', 'suspicious_php', 'permissions'],
+        counts: { critical: 1, warning: 3, info: 2, resolved: 1 },
+      },
+
+      findings: [
+        { severity: 'critical', category: 'suspicious_php',
+          path: 'wp-content/uploads/2024/11/.thumbs-cache.php',
+          desc: 'PHP webshell in an uploads directory. Uploads must never contain executable PHP.',
+          evidence: 'base64_decode($_POST[\'c\']) followed by eval() at line 1; file is 4.1 KB on one line; mtime 2024-11-03T22:41:07Z is 6 months after the surrounding media files; not present in any backup before 2024-11',
+          fp: false },
+
+        { severity: 'critical', category: 'core_checksums',
+          path: 'wp-includes/class-wp-http-proxy.php',
+          desc: 'Core file does not match the published checksum for WordPress 6.5.5.',
+          evidence: 'expected sha256 9f2a…c41b\nobserved sha256 7d81…a0e3\n+18 lines appended after the closing brace',
+          fp: false },
+
+        { severity: 'warning', category: 'plugin_integrity',
+          path: 'wp-content/plugins/duplicator/installer.php',
+          desc: 'Installer file left behind by an inactive migration plugin. Publicly reachable and historically exploited.',
+          evidence: 'Plugin duplicator 1.5.7.1 is INACTIVE; installer.php is 0644 and served by the vhost',
+          fp: false },
+
+        { severity: 'warning', category: 'permissions',
+          path: 'wp-content/uploads/',
+          desc: 'Upload directory is world-writable.',
+          evidence: 'mode 0777, owner www-data:www-data (legacy runtime model — no per-site user)',
+          fp: false },
+
+        { severity: 'warning', category: 'permissions',
+          path: 'wp-config.php',
+          desc: 'Configuration file is group-readable.',
+          evidence: 'mode 0644; on the legacy shared model every site on this host runs as www-data, so all 50 sites can read it',
+          fp: false },
+
+        { severity: 'info', category: 'suspicious_php',
+          path: 'wp-content/themes/ucsd-health-2024/inc/minified-bundle.php',
+          desc: 'Heavily minified PHP matched the obfuscation heuristic.',
+          evidence: 'single line, 38 KB, high entropy; present in the theme\'s git history since 2024-02 and byte-identical on the dev site',
+          fp: true },
+
+        { severity: 'info', category: 'plugin_integrity',
+          path: 'wp-content/plugins/ucsd-health-shortcodes/',
+          desc: 'Plugin is not on wordpress.org, so integrity cannot be verified against a published release.',
+          evidence: 'No matching slug in the wordpress.org plugin API. This is an evidence gap, not a clean result.',
+          fp: false },
+      ],
+
+      history: [
+        { id: 'SCAN-2026-0771', when: '2026-07-24T03:15:00+00:00', types: 'all 4', status: 'completed', critical: 1, warning: 3, info: 2, engine: '0.4.2 / sig 2026.07.19' },
+        { id: 'SCAN-2026-0698', when: '2026-07-10T03:15:00+00:00', types: 'all 4', status: 'completed', critical: 0, warning: 3, info: 2, engine: '0.4.2 / sig 2026.07.05' },
+        { id: 'SCAN-2026-0640', when: '2026-06-26T03:15:00+00:00', types: 'core_checksums, plugin_integrity', status: 'completed', critical: 0, warning: 1, info: 1, engine: '0.4.1 / sig 2026.06.21' },
+        { id: 'SCAN-2026-0602', when: '2026-06-12T03:15:00+00:00', types: 'all 4', status: 'failed', critical: null, warning: null, info: null, engine: '0.4.1 / sig 2026.06.07' },
+      ],
+    };
+
+    let severityFilter = 'all';
+
+    function renderScans() {
+      const l = DATA.latest;
+      const findings = severityFilter === 'all'
+        ? DATA.findings
+        : DATA.findings.filter(function (f) { return f.severity === severityFilter; });
+
+      return '' +
+        /* --- scan-expiry gate: the reason this screen blocks promotion --- */
+        '<div class="wf-section"><div class="gate">' +
+          '<div class="gate-icon">' + WF.icon('shield', 40) + '</div>' +
+          '<div style="flex:1">' +
+            '<div class="gate-title">This site\'s scan is expired — production promotion is blocked</div>' +
+            '<div>The last completed scan finished <strong>' + l.age_days + ' days ago</strong> and the freshness window ' +
+              'is <strong>' + l.expiry_days + ' days</strong>. The promotion planner treats a fresh, passing scan as a ' +
+              '<strong>precondition</strong>, so every <code>dev_to_prod</code> plan for ' +
+              '<code>' + DATA.selected + '</code> will fail its checklist until a new scan runs.</div>' +
+            '<div class="wf-row" style="margin-top: var(--space-3)">' +
+              WF.statusBadge('expired', 'scan expired') +
+              WF.statusBadge('awaiting_scan', '3 plans blocked') +
+              '<a class="wf-btn wf-btn-sm" href="promotions.html">See blocked plans</a>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="wf-btn wf-btn-danger" data-modal="modal-run">Run scan now</button>' +
+        '</div></div>' +
+
+        /* --- site selector + run --- */
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-site', label: 'Site', type: 'select', value: DATA.selected, options: DATA.sites },
+            { id: 'f-severity', label: 'Finding severity', type: 'select', value: severityFilter,
+              options: ['all', 'critical', 'warning', 'info', 'resolved'] },
+          ]) +
+        '</div>' +
+
+        /* --- latest scan --- */
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-head">' +
+            '<div><div class="wf-panel-title">Latest scan — <code>' + l.id + '</code></div>' +
+            '<div class="engine-line">engine ' + l.engine + ' v' + l.engine_version +
+              ' · signatures ' + l.signature_version + ' · finished ' + l.finished + '</div></div>' +
+            '<div>' + WF.statusBadge(l.status) + ' ' + WF.statusBadge('expired') + '</div>' +
+          '</div>' +
+          '<div class="sev-counts">' +
+            WF.SEVERITIES.map(function (s) {
+              return '<div class="sev-count">' + WF.severityChip(s) + '<b>' + (l.counts[s] || 0) + '</b></div>';
+            }).join('') +
+          '</div>' +
+          '<div class="wf-row" style="margin-top: var(--space-4)">' +
+            SCAN_TYPES.map(function (t) {
+              return WF.statusBadge(l.types_run.indexOf(t.key) !== -1 ? 'completed' : 'skipped', t.key);
+            }).join('') +
+          '</div>' +
+        '</div></div>' +
+
+        WF.annotation('<strong>The engine and signature version are recorded per run</strong> (PRD §8.5.4): this result was ' +
+          'produced by <code>' + l.engine + ' v' + l.engine_version + '</code> with signature set <code>' +
+          l.signature_version + '</code>. Without that, a finding that disappears between two scans is ambiguous — you ' +
+          'cannot tell whether the file was cleaned or the signature was dropped.') +
+
+        /* --- findings --- */
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Findings</div>' +
+            '<div class="wf-section-sub">' + findings.length + ' of ' + DATA.findings.length + ' shown. ' +
+              'Paths are relative to the document root.</div></div></div>' +
+          WF.table({
+            columns: [
+              { key: 'severity', label: 'Severity', width: '9%', render: function (v) { return WF.severityChip(v); } },
+              { key: 'category', label: 'Category', width: '12%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'path', label: 'File path', width: '24%', render: function (v) { return '<div class="path">' + v + '</div>'; } },
+              { key: 'desc', label: 'Description', width: '22%' },
+              { key: 'evidence', label: 'Evidence', render: function (v) {
+                return '<div class="wf-code-block" style="max-height:110px; white-space:pre-wrap">' +
+                  WF.escapeHtml(v) + '</div>';
+              } },
+              { key: 'fp', label: 'False positive', width: '11%', render: function (v, r, i) {
+                return '<label class="fp-toggle"><input type="checkbox" data-fp="' + i + '"' + (v ? ' checked' : '') +
+                  ' /> ' + (v ? 'marked' : 'mark') + '</label>';
+              } },
+            ],
+            rows: findings,
+            emptyMessage: 'No findings at this severity',
+          }) +
+        '</div>' +
+
+        /* --- history --- */
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div><div class="wf-section-title">Scan history</div></div></div>' +
+          WF.table({
+            columns: [
+              { key: 'id', label: 'Scan', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'when', label: 'Started', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'types', label: 'Types run' },
+              { key: 'status', label: 'Status', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'critical', label: 'Critical', render: function (v) {
+                return v === null ? '<span class="wf-muted">—</span>' : String(v);
+              } },
+              { key: 'warning', label: 'Warning', render: function (v) {
+                return v === null ? '<span class="wf-muted">—</span>' : String(v);
+              } },
+              { key: 'engine', label: 'Engine / signatures', render: function (v) {
+                return '<span class="engine-line">' + v + '</span>';
+              } },
+            ],
+            rows: DATA.history,
+          }) +
+        '</div>' +
+
+        WF.annotation('<strong>A failed or expired scan blocks promotion to production unless an exception is recorded.</strong> ' +
+          'An exception is a deliberate, audited act with a reason attached — not a checkbox that quietly disables the gate. ' +
+          'A <code>prod_to_dev</code> sync needs no scan at all: it moves production content <em>downward</em>, so the risk is ' +
+          'to the dev environment only.') +
+
+        WF.annotation('The false-positive toggle marks a finding, it never deletes it. ' +
+          '<code>minified-bundle.php</code> above is a genuine heuristic false positive — the file is byte-identical on dev ' +
+          'and has been in the theme\'s git history since 2024-02 — and the evidence for that judgement stays on screen so ' +
+          'the next reviewer can disagree with it.') +
+
+        WF.modal({
+          id: 'modal-run',
+          title: 'Run scan — ' + DATA.selected,
+          confirmLabel: 'Queue scan',
+          body: '<label class="wf-filter-label">Scan types</label>' +
+            '<div class="wf-stack" style="margin: var(--space-3) 0">' +
+              SCAN_TYPES.map(function (t) {
+                return '<label style="display:flex; gap:var(--space-3); align-items:flex-start; font-size:13px">' +
+                  '<input type="checkbox" checked style="margin-top:3px" />' +
+                  '<span><code>' + t.key + '</code><div class="wf-muted">' + t.desc + '</div></span></label>';
+              }).join('') +
+            '</div>' +
+            '<p>The scan runs over SSM against <code>wp-prod-shared-01</code> and reads only. Nothing is quarantined, ' +
+            'moved or deleted.</p>' +
+            WF.annotation('The engine and signature versions in effect at run time are stored on the result, so two scans ' +
+              'are only comparable when you can see which signature set produced each.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'scans',
+      title: 'Security Scans',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Security Scans' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm wf-btn-primary" data-modal="modal-run">Run Scan</button>',
+      empty: {
+        icon: 'shield',
+        title: 'This site has never been scanned',
+        message: 'No scan has ever completed for this site. A site with no scan is treated exactly like a site with an expired scan: it cannot be promoted to production.',
+        actionLabel: 'Run first scan',
+      },
+      errorDetail: 'GET /api/scans?site=som-neurology-prod returned 500. The scan history could not be loaded.',
+      render: renderScans,
+      afterRender: function (page) {
+        const sev = document.getElementById('f-severity');
+        if (sev) sev.addEventListener('change', function () { severityFilter = sev.value; WF.setState('default'); });
+        page.querySelectorAll('[data-modal]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.modal); });
+        });
+        document.querySelectorAll('.wf-topbar [data-modal]:not([data-bound])').forEach(function (btn) {
+          btn.dataset.bound = '1';
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.modal); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
