@@ -591,3 +591,92 @@ def test_critical_guard_only_calls_describe_db_instances():
     assert mock_client.describe_db_instances.call_count == 1
     # Ensure no credentials or modify methods were called
     assert not hasattr(mock_client, "modify_db_instance") or mock_client.modify_db_instance.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_rds_inventory_staleness_lifecycle(db_session: AsyncSession):
+    """Verify absent RDS instances are marked 'absent', flip back to 'present' on reappearance, and permission gaps leave state untouched."""
+    mock_client = MagicMock()
+    mock_client.can_paginate.return_value = False
+
+    # --- Run 1: 2 instances discovered ---
+    mock_client.describe_db_instances.return_value = {
+        "DBInstances": [SAMPLE_RDS_PROD, SAMPLE_RDS_DEV]
+    }
+
+    discovered1 = await discover_rds_instances(mock_client, db_session)
+    assert len(discovered1) == 2
+
+    stmt = select(RDSInstance)
+    all_dbs_1 = (await db_session.execute(stmt)).scalars().all()
+    assert len(all_dbs_1) == 2
+    map_1 = {d.db_instance_identifier: d for d in all_dbs_1}
+    dev_db_1 = map_1["wp-staging-aurora"]
+    prod_db_1 = map_1["wp-prod-mysql-01"]
+
+    dev_db_id = dev_db_1.id
+    prod_db_id = prod_db_1.id
+    assert dev_db_1.inventory_state == "present"
+    assert dev_db_1.last_seen_at is not None
+    assert prod_db_1.inventory_state == "present"
+    assert prod_db_1.last_seen_at is not None
+    dev_last_seen_1 = dev_db_1.last_seen_at
+
+    # --- Run 2: dev DB is absent from AWS response (only prod returned) ---
+    mock_client.describe_db_instances.return_value = {
+        "DBInstances": [SAMPLE_RDS_PROD]
+    }
+
+    discovered2 = await discover_rds_instances(mock_client, db_session)
+    assert len(discovered2) == 1
+    assert discovered2[0].db_instance_identifier == "wp-prod-mysql-01"
+
+    all_dbs_2 = (await db_session.execute(stmt)).scalars().all()
+    assert len(all_dbs_2) == 2  # Still exists in DB, never deleted
+    map_2 = {d.db_instance_identifier: d for d in all_dbs_2}
+    dev_db_2 = map_2["wp-staging-aurora"]
+    prod_db_2 = map_2["wp-prod-mysql-01"]
+
+    assert dev_db_2.id == dev_db_id
+    assert dev_db_2.inventory_state == "absent"
+    assert dev_db_2.last_seen_at == dev_last_seen_1  # Preserves last seen timestamp
+
+    assert prod_db_2.id == prod_db_id
+    assert prod_db_2.inventory_state == "present"
+
+    # --- Run 3: Permission gap run (AccessDenied error on describe_db_instances) ---
+    error_response = {
+        "Error": {
+            "Code": "AccessDenied",
+            "Message": "User is not authorized to perform: rds:DescribeDBInstances",
+        }
+    }
+    mock_client.describe_db_instances.side_effect = ClientError(
+        error_response, "DescribeDBInstances"
+    )
+
+    discovered3 = await discover_rds_instances(mock_client, db_session)
+
+    all_dbs_3 = (await db_session.execute(stmt)).scalars().all()
+    assert len(all_dbs_3) == 2
+    map_3 = {d.db_instance_identifier: d for d in all_dbs_3}
+    # Inventory state must be completely untouched
+    assert map_3["wp-staging-aurora"].inventory_state == "absent"
+    assert map_3["wp-prod-mysql-01"].inventory_state == "present"
+
+    # --- Run 4: Resource reappears in AWS ---
+    mock_client.describe_db_instances.side_effect = None
+    mock_client.describe_db_instances.return_value = {
+        "DBInstances": [SAMPLE_RDS_PROD, SAMPLE_RDS_DEV]
+    }
+
+    discovered4 = await discover_rds_instances(mock_client, db_session)
+    assert len(discovered4) == 2
+
+    all_dbs_4 = (await db_session.execute(stmt)).scalars().all()
+    map_4 = {d.db_instance_identifier: d for d in all_dbs_4}
+    dev_db_4 = map_4["wp-staging-aurora"]
+    assert dev_db_4.id == dev_db_id
+    assert dev_db_4.inventory_state == "present"
+    assert dev_db_4.last_seen_at >= dev_last_seen_1
+

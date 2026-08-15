@@ -325,7 +325,7 @@ async def test_persist_all_models_single_rows(db_session: AsyncSession):
         job_id=job.id,
         step_name="enumerate_ec2",
         step_order=1,
-        status="succeeded",
+        status="completed",
         log_output="Discovered 4 EC2 instances in us-west-2",
     )
     db_session.add(job_step)

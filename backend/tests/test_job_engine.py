@@ -378,3 +378,31 @@ async def test_list_jobs_and_get_job(db_session: AsyncSession):
     # Nonexistent get_job
     missing = await get_job(db=db_session, job_id=99999)
     assert missing is None
+
+
+@pytest.mark.asyncio
+async def test_list_jobs_succeeded_alias_maps_to_completed(db_session: AsyncSession):
+    """Verify list_jobs(status='succeeded') emits DeprecationWarning and returns completed jobs."""
+    # Create a job and advance it to completion
+    job = await create_job(
+        db=db_session,
+        job_type=JobType.DISCOVERY,
+        steps=["step1"],
+        target_id="target-completed",
+    )
+    job = await advance_step(db=db_session, job_id=job.id, current_step_order=1)
+    assert job.status == JobStatus.COMPLETED.value
+
+    # Query with status='completed'
+    completed_jobs = await list_jobs(db=db_session, status="completed")
+    assert any(j.id == job.id for j in completed_jobs)
+
+    # Query with JobStatus.COMPLETED enum
+    enum_completed_jobs = await list_jobs(db=db_session, status=JobStatus.COMPLETED)
+    assert any(j.id == job.id for j in enum_completed_jobs)
+
+    # Query with deprecated alias status='succeeded'
+    with pytest.deprecated_call():
+        succeeded_alias_jobs = await list_jobs(db=db_session, status="succeeded")
+    assert any(j.id == job.id for j in succeeded_alias_jobs)
+

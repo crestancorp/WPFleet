@@ -21,6 +21,7 @@ try:
         cancel_job,
         fail_job,
         get_job,
+        transition,
         update_heartbeat,
     )
     from app.jobs.state_machine import JobStatus, JobType, StepStatus
@@ -35,6 +36,7 @@ except ImportError:
         cancel_job,
         fail_job,
         get_job,
+        transition,
         update_heartbeat,
     )
     from backend.app.jobs.state_machine import JobStatus, JobType, StepStatus
@@ -384,10 +386,7 @@ class JobRunner:
                     )
                     return failed_job
 
-                now = _now_utc()
-                job.status = JobStatus.RUNNING.value
-                job.started_at = now
-                job.heartbeat_at = now
+                await transition(session, job, JobStatus.RUNNING.value)
                 await session.commit()
 
             # 2. Start heartbeat background task
@@ -411,23 +410,20 @@ class JobRunner:
                     # If not already transitioned to a terminal status, mark completed
                     if final_job.status not in (
                         JobStatus.COMPLETED.value,
-                        JobStatus.SUCCEEDED.value,
                         JobStatus.FAILED.value,
                         JobStatus.CANCELLED.value,
                         JobStatus.ROLLED_BACK.value,
                     ):
                         now = _now_utc()
-                        final_job.status = JobStatus.COMPLETED.value
-                        final_job.completed_at = now
-                        final_job.heartbeat_at = now
+                        await transition(session, final_job, JobStatus.COMPLETED.value)
                         for step in final_job.steps:
                             if step.status in (StepStatus.PENDING.value, StepStatus.RUNNING.value):
                                 step.status = StepStatus.COMPLETED.value
                                 step.completed_at = now
                         await session.commit()
 
-                    # Write audit entry for completed or succeeded job
-                    if final_job.status in (JobStatus.COMPLETED.value, JobStatus.SUCCEEDED.value):
+                    # Write audit entry for completed job
+                    if final_job.status == JobStatus.COMPLETED.value:
                         await log_audit(
                             db=session,
                             actor=final_job.initiated_by or "system",

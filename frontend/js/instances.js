@@ -61,11 +61,24 @@
       return '<span class="badge badge-success"><span class="badge-dot"></span>running</span>';
     } else if (raw === 'stopped') {
       return '<span class="badge badge-danger"><span class="badge-dot"></span>stopped</span>';
-    } else if (raw === 'terminated') {
-      return '<span class="badge badge-neutral"><span class="badge-dot"></span>terminated</span>';
+    } else if (raw === 'terminated' || raw === 'absent' || raw === 'stale') {
+      return `<span class="badge badge-neutral"><span class="badge-dot"></span>${escapeHtml(raw)}</span>`;
     } else {
       return `<span class="badge badge-warning"><span class="badge-dot"></span>${escapeHtml(state || 'pending')}</span>`;
     }
+  }
+
+  /**
+   * Render Inventory State badge ('present' vs 'absent')
+   */
+  function renderInventoryStateBadge(inventoryState) {
+    const raw = String(inventoryState || 'present').trim().toLowerCase();
+    if (raw === 'present') {
+      return '<span class="badge badge-success"><span class="badge-dot"></span>present</span>';
+    } else if (raw === 'absent' || raw === 'stale') {
+      return '<span class="badge badge-neutral"><span class="badge-dot"></span>absent</span>';
+    }
+    return `<span class="badge badge-neutral"><span class="badge-dot"></span>${escapeHtml(inventoryState)}</span>`;
   }
 
   /**
@@ -241,8 +254,9 @@
     `;
 
     filtered.forEach((inst) => {
+      const isStale = (inst.state || '').toLowerCase() === 'terminated' || (inst.inventory_state || '').toLowerCase() === 'absent';
       tableHtml += `
-        <tr data-instance-id="${escapeHtml(inst.instance_id)}" data-db-id="${inst.id}">
+        <tr data-instance-id="${escapeHtml(inst.instance_id)}" data-db-id="${inst.id}" class="${isStale ? 'row-stale' : ''}">
           <td class="font-mono" style="font-weight: 600;">
             <span style="color: var(--primary-600);">${escapeHtml(inst.instance_id)}</span>
             ${inst.instance_type ? `<div class="text-muted" style="font-size: 11px;">${escapeHtml(inst.instance_type)}</div>` : ''}
@@ -562,6 +576,10 @@
         progressTitle.textContent = 'Infrastructure Discovery Complete';
       } else if (jobStatus === 'failed') {
         progressTitle.textContent = 'Infrastructure Discovery Completed with Warnings';
+      } else if (jobStatus === 'pending') {
+        // The trigger endpoint returns 202 and the job runner picks the job up
+        // on its next poll, so a brief queued state is expected and normal.
+        progressTitle.textContent = 'Infrastructure Discovery Queued...';
       } else {
         progressTitle.textContent = 'Infrastructure Discovery Pipeline Running...';
       }

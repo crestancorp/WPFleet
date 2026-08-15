@@ -23,9 +23,17 @@ class ALB(Base):
     vpc_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     state: Mapped[str] = mapped_column(String(50), nullable=False)
     alb_type: Mapped[str] = mapped_column(String(50), default="application", nullable=False)
+    inventory_state: Mapped[str] = mapped_column(String(20), default="present", nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     discovered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
 
@@ -51,9 +59,17 @@ class ALBListener(Base):
     default_action_type: Mapped[str] = mapped_column(String(50), nullable=False)
     target_group_arn: Mapped[str | None] = mapped_column(String(255), nullable=True)
     certificate_arns_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    inventory_state: Mapped[str] = mapped_column(String(20), default="present", nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     discovered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
 
@@ -77,9 +93,17 @@ class ALBRule(Base):
     priority: Mapped[str] = mapped_column(String(20), nullable=False)
     conditions_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     actions_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    inventory_state: Mapped[str] = mapped_column(String(20), default="present", nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     discovered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
 
@@ -101,8 +125,16 @@ class TargetGroup(Base):
     target_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     health_check_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     targets_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    inventory_state: Mapped[str] = mapped_column(String(20), default="present", nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     discovered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )

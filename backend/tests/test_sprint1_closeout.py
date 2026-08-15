@@ -311,30 +311,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
     8. Verifying immutable audit entries and JSON/CSV export functionality.
     """
     # --------------------------------------------------------------------------
-    # Step 1: Database initialization and workspace configuration
-    # --------------------------------------------------------------------------
-    ws_res = await async_client.get("/api/workspace/config")
-    assert ws_res.status_code == 200
-    ws_initial = ws_res.json()
-    assert ws_initial["aws_region"] == "us-west-2"
-
-    update_ws = await async_client.put(
-        "/api/workspace/config",
-        json={
-            "aws_account_id": "123456789012",
-            "aws_region": "us-west-2",
-            "backup_s3_bucket": "wpfleet-production-backups",
-        },
-    )
-    assert update_ws.status_code == 200
-    ws_data = update_ws.json()
-    assert ws_data["aws_account_id"] == "123456789012"
-    assert ws_data["aws_region"] == "us-west-2"
-    assert ws_data["backup_s3_bucket"] == "wpfleet-production-backups"
-    assert ws_data["is_configured"] is True
-
-    # --------------------------------------------------------------------------
-    # Step 2: User authentication (Admin login + TOTP MFA challenge/verification flow)
+    # Step 1: User authentication (Admin login + TOTP MFA challenge/verification flow)
     # --------------------------------------------------------------------------
     totp_secret = pyotp.random_base32()
     totp_obj = pyotp.TOTP(totp_secret)
@@ -353,7 +330,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
     await db_session.commit()
     await db_session.refresh(admin_user)
 
-    # 2a. Initial credentials login -> triggers MFA challenge response
+    # 1a. Initial credentials login -> triggers MFA challenge response
     login_res = await async_client.post(
         "/api/auth/login",
         json={"username": "admin_sprint1", "password": password_plain},
@@ -364,7 +341,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
     assert "mfa_token" in login_data
     mfa_token = login_data["mfa_token"]
 
-    # 2b. MFA challenge verification with valid TOTP code -> issues access token
+    # 1b. MFA challenge verification with valid TOTP code -> issues access token
     valid_code = totp_obj.now()
     mfa_res = await async_client.post(
         "/api/auth/mfa/verify",
@@ -376,13 +353,37 @@ async def test_sprint1_full_lifecycle_end_to_end(
     access_token = mfa_data["access_token"]
     auth_headers = {"Authorization": f"Bearer {access_token}"}
 
-    # 2c. Verify /api/auth/me returns active admin profile
+    # 1c. Verify /api/auth/me returns active admin profile
     me_res = await async_client.get("/api/auth/me", headers=auth_headers)
     assert me_res.status_code == 200
     me_data = me_res.json()
     assert me_data["username"] == "admin_sprint1"
     assert me_data["role"] == "admin"
     assert me_data["totp_enabled"] is True
+
+    # --------------------------------------------------------------------------
+    # Step 2: Database initialization and workspace configuration
+    # --------------------------------------------------------------------------
+    ws_res = await async_client.get("/api/workspace/config", headers=auth_headers)
+    assert ws_res.status_code == 200
+    ws_initial = ws_res.json()
+    assert ws_initial["aws_region"] == "us-west-2"
+
+    update_ws = await async_client.put(
+        "/api/workspace/config",
+        json={
+            "aws_account_id": "123456789012",
+            "aws_region": "us-west-2",
+            "backup_s3_bucket": "wpfleet-production-backups",
+        },
+        headers=auth_headers,
+    )
+    assert update_ws.status_code == 200
+    ws_data = update_ws.json()
+    assert ws_data["aws_account_id"] == "123456789012"
+    assert ws_data["aws_region"] == "us-west-2"
+    assert ws_data["backup_s3_bucket"] == "wpfleet-production-backups"
+    assert ws_data["is_configured"] is True
 
     # --------------------------------------------------------------------------
     # Step 3: Discovery trigger via POST /api/discovery/infrastructure with mocked AWS
@@ -407,7 +408,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
             json={"initiated_by": "admin_sprint1", "region_name": "us-west-2"},
             headers=auth_headers,
         )
-        assert disc_res.status_code == 200
+        assert disc_res.status_code == 202
         disc_data = disc_res.json()
         assert disc_data["status"] == "completed"
         assert len(disc_data["steps"]) == 5
@@ -538,7 +539,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
             json={"initiated_by": "admin_sprint1"},
             headers=auth_headers,
         )
-        assert disc2_res.status_code == 200
+        assert disc2_res.status_code == 202
 
     # Verify i-01111111111111111 preserved operator confirmed role "prod" and "dedicated"
     inst1_res = await async_client.get("/api/instances/i-01111111111111111", headers=auth_headers)
@@ -579,7 +580,7 @@ async def test_sprint1_full_lifecycle_end_to_end(
             json={"initiated_by": "admin_sprint1"},
             headers=auth_headers,
         )
-        assert disc3_res.status_code == 200
+        assert disc3_res.status_code == 202
         disc3_data = disc3_res.json()
         assert disc3_data["status"] == "failed"
         step3_map = {s["step_name"]: s for s in disc3_data["steps"]}
@@ -631,13 +632,29 @@ async def test_sprint1_full_lifecycle_end_to_end(
 
 
 # ==============================================================================
+# ==============================================================================
 # Granular Verification Test Cases for Sprint 1 Closeout
 # ==============================================================================
+
+
+async def _create_test_auth_headers(db_session: AsyncSession, username: str = "admin_closeout") -> dict:
+    user = User(
+        username=username,
+        hashed_password=hash_password("Pass12345678!"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    token = create_access_token(data={"sub": user.username, "user_id": user.id, "role": user.role})
+    return {"Authorization": f"Bearer {token}"}
+
 
 @pytest.mark.asyncio
 async def test_closeout_database_and_workspace_init(async_client: AsyncClient, db_session: AsyncSession):
     """Verify clean database initialization and workspace configuration CRUD."""
-    res = await async_client.get("/api/workspace/config")
+    headers = await _create_test_auth_headers(db_session, "admin_ws_init")
+    res = await async_client.get("/api/workspace/config", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert data["aws_region"] == "us-west-2"
@@ -650,6 +667,7 @@ async def test_closeout_database_and_workspace_init(async_client: AsyncClient, d
             "aws_region": "us-east-1",
             "backup_s3_bucket": "my-custom-backup-bucket",
         },
+        headers=headers,
     )
     assert put_res.status_code == 200
     put_data = put_res.json()
@@ -718,6 +736,7 @@ async def test_closeout_discovery_persistence_and_reconciliation(
     db_session: AsyncSession,
 ):
     """Verify infrastructure discovery saves EC2, SSM, ALB, Listener, Rules, TargetGroup, RDS, and TrafficPaths."""
+    headers = await _create_test_auth_headers(db_session, "admin_disc_closeout")
     mock_ec2 = make_mock_ec2_client()
     mock_ssm = make_mock_ssm_client()
     mock_elbv2 = make_mock_elbv2_client()
@@ -727,8 +746,8 @@ async def test_closeout_discovery_persistence_and_reconciliation(
         return {"ec2": mock_ec2, "ssm": mock_ssm, "elbv2": mock_elbv2, "rds": mock_rds}.get(service_name, MagicMock())
 
     with patch("app.api.discovery.get_client", side_effect=mock_factory):
-        resp = await async_client.post("/api/discovery/infrastructure")
-        assert resp.status_code == 200
+        resp = await async_client.post("/api/discovery/infrastructure", headers=headers)
+        assert resp.status_code == 202
         assert resp.json()["status"] == "completed"
 
     # Verify database counts
@@ -751,6 +770,7 @@ async def test_closeout_operator_confirmation_preservation(
     db_session: AsyncSession,
 ):
     """Verify operator confirmed roles are protected from tag-based auto-classification during subsequent discovery runs."""
+    headers = await _create_test_auth_headers(db_session, "admin_op_closeout")
     now = datetime.now(timezone.utc)
     inst = EC2Instance(
         instance_id="i-confirmed01",
@@ -786,9 +806,9 @@ async def test_closeout_operator_confirmation_preservation(
         return {"ec2": mock_ec2, "ssm": mock_ssm, "elbv2": mock_elbv2, "rds": mock_rds}.get(service_name, MagicMock())
 
     with patch("app.api.discovery.get_client", side_effect=mock_factory_confirmed):
-        await async_client.post("/api/discovery/infrastructure")
+        await async_client.post("/api/discovery/infrastructure", headers=headers)
 
-    refreshed_res = await async_client.get("/api/instances/i-confirmed01")
+    refreshed_res = await async_client.get("/api/instances/i-confirmed01", headers=headers)
     assert refreshed_res.status_code == 200
     refreshed = refreshed_res.json()
     assert refreshed["intended_role"] == "prod"
@@ -802,6 +822,7 @@ async def test_closeout_partial_failure_resilience(
     db_session: AsyncSession,
 ):
     """Verify that a permission gap in one service does not wipe or corrupt existing inventory."""
+    headers = await _create_test_auth_headers(db_session, "admin_fail_closeout")
     now = datetime.now(timezone.utc)
     inst = EC2Instance(
         instance_id="i-resilient01",
@@ -832,12 +853,12 @@ async def test_closeout_partial_failure_resilience(
         return {"ec2": mock_ec2, "ssm": mock_ssm, "elbv2": mock_elbv2_fail, "rds": mock_rds}.get(service_name, MagicMock())
 
     with patch("app.api.discovery.get_client", side_effect=mock_factory_fail):
-        resp = await async_client.post("/api/discovery/infrastructure")
-        assert resp.status_code == 200
+        resp = await async_client.post("/api/discovery/infrastructure", headers=headers)
+        assert resp.status_code == 202
         assert resp.json()["status"] == "failed"
 
     # Existing instance is intact
-    check_inst = await async_client.get("/api/instances/i-resilient01")
+    check_inst = await async_client.get("/api/instances/i-resilient01", headers=headers)
     assert check_inst.status_code == 200
     assert check_inst.json()["hostname"] == "resilient-web"
 
@@ -848,6 +869,7 @@ async def test_closeout_audit_export_completeness(
     db_session: AsyncSession,
 ):
     """Verify audit log immutability and complete export in JSON and CSV formats."""
+    headers = await _create_test_auth_headers(db_session, "admin_audit_closeout")
     await log_audit(
         db=db_session,
         actor="admin",
@@ -859,11 +881,11 @@ async def test_closeout_audit_export_completeness(
     )
 
     # JSON export
-    res_json = await async_client.get("/api/audit/export?format=json")
+    res_json = await async_client.get("/api/audit/export?format=json", headers=headers)
     assert res_json.status_code == 200
     assert any(e["action"] == "sprint1.verified" for e in res_json.json())
 
     # CSV export
-    res_csv = await async_client.get("/api/audit/export?format=csv")
+    res_csv = await async_client.get("/api/audit/export?format=csv", headers=headers)
     assert res_csv.status_code == 200
     assert "sprint1.verified" in res_csv.text

@@ -7,7 +7,6 @@ Tests authentication endpoints:
 - POST /api/auth/mfa/enable (TOTP verification and enabling)
 - GET /api/auth/me (authenticated user profile & 401 error conditions)
 - POST /api/auth/change-password (password updating & rejection of wrong current password)
-- Route aliases under /api/v1/auth/*
 - Role-based dependencies (admin / active user guards)
 """
 
@@ -528,23 +527,23 @@ async def test_change_password_too_short_rejected(client, test_users):
 
 
 # ==============================================================================
-# Route Aliases & Dependencies Tests
+# Authentication Integration Flow Tests
 # ==============================================================================
 
 @pytest.mark.asyncio
-async def test_v1_router_alias(client, test_users):
-    """Verify /api/v1/auth/* endpoints are mapped identically."""
-    # Login via /api/v1/auth/login
+async def test_auth_router_login_and_me(client, test_users):
+    """Verify /api/auth/* endpoints login and return me profile."""
+    # Login via /api/auth/login
     res = await client.post(
-        "/api/v1/auth/login",
+        "/api/auth/login",
         json={"username": "admin_user", "password": "adminSecretPass123!"},
     )
     assert res.status_code == 200
     token = res.json()["access_token"]
 
-    # Me via /api/v1/auth/me
+    # Me via /api/auth/me
     me_res = await client.get(
-        "/api/v1/auth/me",
+        "/api/auth/me",
         headers={"Authorization": f"Bearer {token}"},
     )
     assert me_res.status_code == 200

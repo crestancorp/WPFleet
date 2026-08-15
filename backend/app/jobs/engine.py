@@ -1,7 +1,11 @@
 """Database-backed job execution engine for WPFleet."""
 
+import logging
+import warnings
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Sequence, Union
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,17 +13,124 @@ from sqlalchemy.orm import selectinload
 
 try:
     from app.core.exceptions import JobError, StateTransitionError
-    from app.jobs.state_machine import JobStatus, JobType, StepStatus
+    from app.jobs.state_machine import (
+        ALLOWED_TRANSITIONS,
+        JOB_ALLOWED_TRANSITIONS,
+        JobStatus,
+        JobType,
+        PromotionState,
+        StepStatus,
+        validate_job_transition,
+        validate_transition,
+    )
     from app.models.job import Job, JobStep
 except ImportError:
     from backend.app.core.exceptions import JobError, StateTransitionError
-    from backend.app.jobs.state_machine import JobStatus, JobType, StepStatus
+    from backend.app.jobs.state_machine import (
+        ALLOWED_TRANSITIONS,
+        JOB_ALLOWED_TRANSITIONS,
+        JobStatus,
+        JobType,
+        PromotionState,
+        StepStatus,
+        validate_job_transition,
+        validate_transition,
+    )
     from backend.app.models.job import Job, JobStep
 
 
 def _now_utc() -> datetime:
     """Return current timezone-aware UTC datetime."""
     return datetime.now(timezone.utc)
+
+
+async def transition(
+    db: AsyncSession,
+    job: Job,
+    next_state: Union[str, JobStatus, PromotionState],
+    *,
+    reason: Optional[str] = None,
+    allow_same: bool = False,
+) -> Job:
+    """Validate and execute a job state transition.
+
+    Args:
+        db: Async database session.
+        job: Job instance to transition.
+        next_state: Target next state (string or enum).
+        reason: Optional reason or error message for the transition.
+        allow_same: If True, allow transitioning to the current state without error.
+
+    Returns:
+        The updated Job instance.
+
+    Raises:
+        StateTransitionError: If the transition is invalid.
+    """
+    curr_state_str = job.status.value if hasattr(job.status, "value") else str(job.status)
+    next_state_str = next_state.value if hasattr(next_state, "value") else str(next_state)
+
+    if allow_same and curr_state_str == next_state_str:
+        if reason and not job.error_message:
+            job.error_message = reason
+        return job
+
+    if curr_state_str in JOB_ALLOWED_TRANSITIONS:
+        validate_job_transition(curr_state_str, next_state_str)
+    elif curr_state_str in ALLOWED_TRANSITIONS:
+        validate_transition(curr_state_str, next_state_str)
+    else:
+        raise StateTransitionError(f"Unknown current state: '{curr_state_str}'")
+
+    job.status = next_state_str
+    now = _now_utc()
+    job.heartbeat_at = now
+
+    if next_state_str in (
+        JobStatus.COMPLETED.value,
+        JobStatus.FAILED.value,
+        JobStatus.CANCELLED.value,
+        JobStatus.ROLLED_BACK.value,
+    ):
+        job.completed_at = now
+
+    if next_state_str == JobStatus.RUNNING.value and not job.started_at:
+        job.started_at = now
+
+    if reason:
+        job.error_message = reason
+
+    return job
+
+
+async def start_job(
+    db: AsyncSession,
+    job_id: int,
+) -> Job:
+    """Transition a job to running status.
+
+    Args:
+        db: Async database session.
+        job_id: ID of the job to start.
+
+    Returns:
+        Updated Job model instance.
+
+    Raises:
+        JobError: If job is not found.
+        StateTransitionError: If transitioning to running is not allowed.
+    """
+    job = await get_job(db, job_id)
+    if job is None:
+        raise JobError(f"Job with id {job_id} not found")
+
+    await transition(db, job, JobStatus.RUNNING.value)
+    await db.commit()
+
+    loaded_job = await get_job(db, job_id)
+    if loaded_job is None:
+        raise JobError(f"Failed to reload job {job_id}")
+    return loaded_job
 
 
 async def get_job(db: AsyncSession, job_id: int) -> Optional[Job]:
@@ -72,6 +183,14 @@ async def list_jobs(
         conditions.append(Job.job_type == type_str)
     if status is not None:
         status_str = status.value if isinstance(status, JobStatus) else str(status)
+        if status_str == "succeeded":
+            warnings.warn(
+                "Job status 'succeeded' is deprecated; use 'completed' instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            logger.warning("Job status 'succeeded' is deprecated; mapping to 'completed'")
+            status_str = JobStatus.COMPLETED.value
         conditions.append(Job.status == status_str)
     if target_id is not None:
         conditions.append(Job.target_id == target_id)
@@ -163,7 +282,6 @@ async def advance_step(
 
     if job.status in (
         JobStatus.COMPLETED.value,
-        JobStatus.SUCCEEDED.value,
         JobStatus.FAILED.value,
         JobStatus.CANCELLED.value,
         JobStatus.ROLLED_BACK.value,
@@ -176,8 +294,7 @@ async def advance_step(
 
     # Ensure job is marked running if it was pending
     if job.status == JobStatus.PENDING.value:
-        job.status = JobStatus.RUNNING.value
-        job.started_at = now
+        await transition(db, job, JobStatus.RUNNING.value)
 
     job.heartbeat_at = now
 
@@ -211,11 +328,10 @@ async def advance_step(
         next_step = remaining_steps[0]
         next_step.status = StepStatus.RUNNING.value
         next_step.started_at = now
-        job.status = JobStatus.RUNNING.value
+        await transition(db, job, JobStatus.RUNNING.value, allow_same=True)
     else:
         # No more steps: job is complete
-        job.status = JobStatus.COMPLETED.value
-        job.completed_at = now
+        await transition(db, job, JobStatus.COMPLETED.value)
 
     await db.commit()
 
@@ -249,11 +365,8 @@ async def fail_job(
     if job is None:
         raise JobError(f"Job with id {job_id} not found")
 
+    await transition(db, job, JobStatus.FAILED.value, reason=error_message)
     now = _now_utc()
-    job.status = JobStatus.FAILED.value
-    job.error_message = error_message
-    job.completed_at = now
-    job.heartbeat_at = now
 
     sorted_steps = sorted(job.steps, key=lambda s: s.step_order)
 
@@ -314,17 +427,14 @@ async def cancel_job(
     if job is None:
         raise JobError(f"Job with id {job_id} not found")
 
-    if job.status in (JobStatus.COMPLETED.value, JobStatus.SUCCEEDED.value):
+    if job.status == JobStatus.COMPLETED.value:
         raise StateTransitionError(
             f"Cannot cancel job {job_id} because it has already completed"
         )
 
+    cancel_msg = f"Cancelled: {reason}" if reason else "Cancelled"
+    await transition(db, job, JobStatus.CANCELLED.value, reason=cancel_msg)
     now = _now_utc()
-    job.status = JobStatus.CANCELLED.value
-    job.completed_at = now
-    job.heartbeat_at = now
-    if reason:
-        job.error_message = f"Cancelled: {reason}"
 
     for step in job.steps:
         if step.status in (StepStatus.PENDING.value, StepStatus.RUNNING.value):

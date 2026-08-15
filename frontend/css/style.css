@@ -723,6 +723,11 @@ code, pre, .font-mono {
   cursor: pointer;
 }
 
+.data-table tbody tr.row-stale {
+  opacity: 0.6;
+  filter: grayscale(40%);
+}
+
 /* --- Forms & Inputs --- */
 .form-grid {
   display: grid;

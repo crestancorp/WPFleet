@@ -23,7 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 try:
     from app.api.audit import router as audit_router
+    from app.api.auth import get_current_user
     from app.core.audit import (
+        _as_utc_iso,
         export_audit,
         export_audit_logs,
         log_audit,
@@ -32,9 +34,12 @@ try:
     from app.database import Base, get_db
     from app.main import app
     from app.models.audit import AuditEntry
+    from app.models.user import User
 except ImportError:
     from backend.app.api.audit import router as audit_router
+    from backend.app.api.auth import get_current_user
     from backend.app.core.audit import (
+        _as_utc_iso,
         export_audit,
         export_audit_logs,
         log_audit,
@@ -43,6 +48,8 @@ except ImportError:
     from backend.app.database import Base, get_db
     from backend.app.main import app
     from backend.app.models.audit import AuditEntry
+    from backend.app.models.user import User
+
 
 
 # ==============================================================================
@@ -82,11 +89,24 @@ async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
 
 @pytest.fixture
 def client(db_session: AsyncSession):
-    """Provide a FastAPI TestClient with get_db dependency overridden."""
+    """Provide a FastAPI TestClient with get_db and get_current_user dependencies overridden."""
     async def override_get_db():
         yield db_session
 
+    async def override_get_current_user():
+        now = datetime.now(timezone.utc)
+        return User(
+            id=1,
+            username="admin",
+            role="admin",
+            is_active=True,
+            totp_enabled=False,
+            created_at=now,
+            updated_at=now,
+        )
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
     test_client = TestClient(app)
     yield test_client
     app.dependency_overrides.clear()
@@ -286,13 +306,36 @@ async def test_query_audit_logs_pagination(db_session: AsyncSession):
     assert len(set(all_ids)) == 12
 
 
-# ==============================================================================
-# Core export_audit_logs Tests
-# ==============================================================================
+def test_as_utc_iso_helper():
+    """Verify _as_utc_iso helper formats naive and aware datetimes to UTC ISO-8601 with timezone marker."""
+    assert _as_utc_iso(None) is None
+
+    # Naive datetime assumed UTC and marked +00:00
+    naive_dt = datetime(2026, 8, 14, 15, 30, 45, 123456)
+    formatted_naive = _as_utc_iso(naive_dt)
+    assert formatted_naive is not None
+    assert formatted_naive.endswith("+00:00")
+    assert formatted_naive == "2026-08-14T15:30:45.123456+00:00"
+
+    # UTC aware datetime
+    utc_dt = datetime(2026, 8, 14, 15, 30, 45, 123456, tzinfo=timezone.utc)
+    formatted_utc = _as_utc_iso(utc_dt)
+    assert formatted_utc is not None
+    assert formatted_utc.endswith("+00:00")
+    assert formatted_utc == "2026-08-14T15:30:45.123456+00:00"
+
+    # Non-UTC timezone should be converted to UTC instant
+    tz_offset = timezone(timedelta(hours=5, minutes=30))
+    offset_dt = datetime(2026, 8, 14, 21, 0, 45, 123456, tzinfo=tz_offset)
+    formatted_offset = _as_utc_iso(offset_dt)
+    assert formatted_offset is not None
+    assert formatted_offset.endswith("+00:00")
+    assert formatted_offset == "2026-08-14T15:30:45.123456+00:00"
+
 
 @pytest.mark.asyncio
 async def test_export_audit_logs_json_format(db_session: AsyncSession):
-    """Verify export_audit_logs exports a valid JSON structure."""
+    """Verify export_audit_logs exports a valid JSON structure with timezone-marked timestamps."""
     await log_audit(
         db_session,
         actor="admin",
@@ -324,6 +367,12 @@ async def test_export_audit_logs_json_format(db_session: AsyncSession):
     assert first["details"] == {"name": "Alpha"}
     assert first["ip_address"] == "127.0.0.1"
     assert "timestamp" in first
+    assert first["timestamp"] is not None
+    assert first["timestamp"].endswith("+00:00") or first["timestamp"].endswith("Z")
+
+    # Verify timestamp parse round-trips to timezone-aware instant
+    parsed_ts = datetime.fromisoformat(first["timestamp"])
+    assert parsed_ts.tzinfo is not None
 
     # Also test backward compatibility alias export_audit
     alias_data = await export_audit(db_session, format="json")
@@ -332,7 +381,7 @@ async def test_export_audit_logs_json_format(db_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_export_audit_logs_csv_rfc4180_format(db_session: AsyncSession):
-    """Verify export_audit_logs produces valid RFC 4180 CSV with header row and special char handling."""
+    """Verify export_audit_logs produces valid RFC 4180 CSV with header row, timezone offsets, and special char handling."""
     # Entry with commas, quotes, and newlines in details
     await log_audit(
         db_session,
@@ -373,6 +422,9 @@ async def test_export_audit_logs_csv_rfc4180_format(db_session: AsyncSession):
     parsed_details = json.loads(row1[6])
     assert parsed_details["note"] == 'Contains "quotes", commas, and\nnewlines'
     assert row1[7] == "10.0.0.5"
+    assert row1[1].endswith("+00:00") or row1[1].endswith("Z")
+    parsed_ts = datetime.fromisoformat(row1[1])
+    assert parsed_ts.tzinfo is not None
 
     # Verify second data row
     row2 = reader[2]
@@ -381,6 +433,43 @@ async def test_export_audit_logs_csv_rfc4180_format(db_session: AsyncSession):
     assert row2[4] == "instance"
     assert row2[5] == "i-123456"
     assert row2[7] == ""
+    assert row2[1].endswith("+00:00") or row2[1].endswith("Z")
+
+
+@pytest.mark.asyncio
+async def test_audit_export_timezone_marked_timestamps_and_roundtrip(db_session: AsyncSession):
+    """Verify JSON and CSV exports emit timezone-marked timestamps that round-trip to the exact UTC instant."""
+    test_dt = datetime(2026, 8, 14, 10, 20, 30, 500000, tzinfo=timezone.utc)
+    entry = AuditEntry(
+        actor="tz_tester",
+        action="site.deploy",
+        resource_type="site",
+        resource_id="site-tz",
+        details_json=json.dumps({"env": "prod"}),
+        timestamp=test_dt,
+    )
+    db_session.add(entry)
+    await db_session.commit()
+
+    # 1. JSON export verification
+    json_records = await export_audit_logs(db_session, format="json")
+    assert len(json_records) == 1
+    json_ts = json_records[0]["timestamp"]
+    assert json_ts is not None
+    assert json_ts.endswith("+00:00") or json_ts.endswith("Z")
+    json_parsed = datetime.fromisoformat(json_ts)
+    assert json_parsed.tzinfo is not None
+    assert json_parsed.astimezone(timezone.utc) == test_dt
+
+    # 2. CSV export verification
+    csv_text = await export_audit_logs(db_session, format="csv")
+    csv_rows = list(csv.reader(io.StringIO(csv_text)))
+    assert len(csv_rows) == 2  # Header + 1 row
+    csv_ts = csv_rows[1][1]
+    assert csv_ts.endswith("+00:00") or csv_ts.endswith("Z")
+    csv_parsed = datetime.fromisoformat(csv_ts)
+    assert csv_parsed.tzinfo is not None
+    assert csv_parsed.astimezone(timezone.utc) == test_dt
 
 
 @pytest.mark.asyncio
@@ -389,6 +478,7 @@ async def test_export_audit_logs_unsupported_format_raises(db_session: AsyncSess
     with pytest.raises(ValueError) as exc_info:
         await export_audit_logs(db_session, format="xml")
     assert "Unsupported export format" in str(exc_info.value)
+
 
 
 # ==============================================================================
@@ -423,11 +513,6 @@ async def test_api_get_audit_logs_endpoint(client: TestClient, db_session: Async
     assert res_page.status_code == 200
     assert len(res_page.json()) == 1
 
-    # 5. Route under /api/v1/audit as well
-    res_v1 = client.get("/api/v1/audit")
-    assert res_v1.status_code == 200
-    assert len(res_v1.json()) == 3
-
 
 @pytest.mark.asyncio
 async def test_api_export_audit_json_and_csv_endpoints(client: TestClient, db_session: AsyncSession):
@@ -449,6 +534,7 @@ async def test_api_export_audit_json_and_csv_endpoints(client: TestClient, db_se
     assert isinstance(json_data, list)
     assert len(json_data) == 1
     assert json_data[0]["actor"] == "secops"
+    assert json_data[0]["timestamp"].endswith("+00:00") or json_data[0]["timestamp"].endswith("Z")
 
     # 2. CSV export
     res_csv = client.get("/api/audit/export?format=csv")
@@ -459,11 +545,13 @@ async def test_api_export_audit_json_and_csv_endpoints(client: TestClient, db_se
     assert len(reader) == 2  # Header + 1 row
     assert reader[0][0] == "id"
     assert reader[1][2] == "secops"
+    assert reader[1][1].endswith("+00:00") or reader[1][1].endswith("Z")
 
     # 3. Invalid format -> 400 Bad Request
     res_invalid = client.get("/api/audit/export?format=xlsx")
     assert res_invalid.status_code == 400
     assert "Invalid format" in res_invalid.json()["detail"]
+
 
 
 # ==============================================================================
@@ -500,7 +588,7 @@ def test_audit_router_inspect_registered_methods():
 
     audit_paths = {
         path: methods for path, methods in paths.items()
-        if path.startswith("/api/audit") or path.startswith("/api/v1/audit")
+        if path.startswith("/api/audit")
     }
 
     assert len(audit_paths) > 0, "Expected at least one registered audit path in OpenAPI schema"

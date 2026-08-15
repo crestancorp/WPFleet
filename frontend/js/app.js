@@ -393,7 +393,7 @@
         const payload = { username, password };
         if (mfaCode) payload.mfa_code = mfaCode;
 
-        const response = await api.post('/api/v1/auth/login', payload);
+        const response = await api.post('/api/auth/login', payload);
 
         // Check if MFA challenge was returned
         if (response && response.mfa_required) {
@@ -445,7 +445,7 @@
     // Load existing workspace config if available
     (async function loadConfig() {
       try {
-        const config = await api.get('/api/v1/workspace');
+        const config = await api.get('/api/workspace');
         if (config) {
           if (config.aws_account_id) document.getElementById('setup-aws-account-id').value = config.aws_account_id;
           if (config.aws_region) document.getElementById('setup-aws-region').value = config.aws_region;
@@ -473,7 +473,7 @@
         };
 
         try {
-          await api.put('/api/v1/workspace', payload);
+          await api.put('/api/workspace', payload);
           window.showToast('Workspace configuration saved successfully.', 'success');
           updateWorkspaceInfo(payload);
         } catch (err) {
@@ -489,7 +489,7 @@
       testBtn.onclick = async () => {
         testBtn.disabled = true;
         try {
-          const res = await api.get('/api/v1/workspace/connectivity');
+          const res = await api.get('/api/workspace/connectivity');
           resultsContainer.style.display = 'block';
           statusBadge.innerHTML = Components.renderStatusBadge(res.connected ? 'online' : 'failed');
           resultsBody.innerHTML = `

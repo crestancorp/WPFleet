@@ -30,6 +30,8 @@ class RDSInstance(Base):
     vpc_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     intended_role: Mapped[str] = mapped_column(String(50), default="unknown", nullable=False)
     operator_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    inventory_state: Mapped[str] = mapped_column(String(20), default="present", nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     discovered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

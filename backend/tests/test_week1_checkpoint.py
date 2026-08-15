@@ -166,16 +166,11 @@ async def test_week1_full_lifecycle_checkpoint(
     assert jwt_token is not None
     assert len(jwt_token) > 20
 
-    # Record audit log for admin login
-    await log_audit(
-        db=db_session,
-        actor="admin_checkpoint",
-        action="auth.login",
-        resource_type="user",
-        resource_id=str(admin_user.id),
-        details={"ip_address": "127.0.0.1", "auth_method": "password"},
-        ip_address="127.0.0.1",
-    )
+    # NOTE (R9 / finding H1): this test previously wrote the `auth.login` audit row
+    # itself, immediately after the login call, and then asserted the row existed.
+    # That made the assertion self-fulfilling — it proved `log_audit` worked, not
+    # that the login endpoint audits. The write has been removed deliberately.
+    # The assertions below must pass because the *endpoint* wrote the row.
 
     # -------------------------------------------------------------------------
     # 3. Access /api/auth/me with JWT
@@ -315,6 +310,15 @@ async def test_week1_full_lifecycle_checkpoint(
     actions = [e.action for e in audit_entries]
     assert actions == ["job.completed", "workspace.config_updated", "auth.login"]
 
+    # The auth.login row must have been written by the login endpoint itself, not
+    # by this test (finding H1). The endpoint records resource_type="auth"; nothing
+    # in this test writes that value, so its presence proves endpoint authorship.
+    login_entry = next(e for e in audit_entries if e.action == "auth.login")
+    assert login_entry.resource_type == "auth", (
+        "auth.login audit entry was not written by the login endpoint"
+    )
+    assert login_entry.actor == "admin_checkpoint"
+
     # Verify via API GET /api/audit
     audit_api_resp = await async_client.get("/api/audit?actor=admin_checkpoint", headers=headers)
     assert audit_api_resp.status_code == 200
@@ -397,10 +401,25 @@ async def test_checkpoint_admin_registration_and_authentication(
 @pytest.mark.asyncio
 async def test_checkpoint_workspace_config_crud_and_validation(
     async_client: AsyncClient,
+    db_session: AsyncSession,
 ):
     """Verify workspace default retrieval, updates, and region validation."""
+    user = User(
+        username="admin_ws_checkpoint",
+        hashed_password=hash_password("Pass12345678!"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    token = create_access_token(
+        data={"sub": user.username, "user_id": user.id, "role": user.role}
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
     # Default config
-    res_default = await async_client.get("/api/workspace/config")
+    res_default = await async_client.get("/api/workspace/config", headers=headers)
     assert res_default.status_code == 200
     assert res_default.json()["is_configured"] is False
 
@@ -410,7 +429,11 @@ async def test_checkpoint_workspace_config_crud_and_validation(
         "aws_account_id": "999888777666",
         "backup_s3_bucket": "backup-eu-central-1",
     }
-    res_update = await async_client.put("/api/workspace/config", json=update_data)
+    res_update = await async_client.put(
+        "/api/workspace/config",
+        json=update_data,
+        headers=headers,
+    )
     assert res_update.status_code == 200
     updated = res_update.json()
     assert updated["aws_region"] == "eu-central-1"
@@ -421,6 +444,7 @@ async def test_checkpoint_workspace_config_crud_and_validation(
     res_invalid = await async_client.put(
         "/api/workspace/config",
         json={"aws_region": "invalid_region_name"},
+        headers=headers,
     )
     assert res_invalid.status_code == 422
 

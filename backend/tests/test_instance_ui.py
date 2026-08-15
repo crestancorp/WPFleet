@@ -1,7 +1,7 @@
 """Unit and API integration tests for WPFleet EC2 Instances UI and Backend Endpoints.
 
 Tests cover:
-- GET /api/instances and /api/v1/instances listing with filtering (role, state, ssm_status, placement, confirmation)
+- GET /api/instances listing with filtering (role, state, ssm_status, placement, confirmation)
 - GET /api/instances/{instance_id} detail retrieval
 - GET /api/instances/stats fleet aggregation metrics
 - PUT /api/instances/{instance_id}/confirm role/placement update, operator confirmation, and audit trail persistence
@@ -19,15 +19,19 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 try:
+    from app.api.auth import get_current_user
     from app.database import Base, get_db
     from app.main import app
     from app.models.audit import AuditEntry
     from app.models.instance import EC2Instance
+    from app.models.user import User
 except ImportError:
+    from backend.app.api.auth import get_current_user
     from backend.app.database import Base, get_db
     from backend.app.main import app
     from backend.app.models.audit import AuditEntry
     from backend.app.models.instance import EC2Instance
+    from backend.app.models.user import User
 
 
 # ==============================================================================
@@ -68,11 +72,24 @@ async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
 
 @pytest.fixture
 def client(db_session: AsyncSession):
-    """Provide a FastAPI TestClient with get_db dependency overridden."""
+    """Provide a FastAPI TestClient with get_db and get_current_user dependencies overridden."""
     async def override_get_db():
         yield db_session
 
+    async def override_get_current_user():
+        now = datetime.now(timezone.utc)
+        return User(
+            id=1,
+            username="operator",
+            role="operator",
+            is_active=True,
+            totp_enabled=False,
+            created_at=now,
+            updated_at=now,
+        )
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
     test_client = TestClient(app)
     yield test_client
     app.dependency_overrides.clear()
@@ -178,11 +195,6 @@ async def test_get_instances_populated(client: TestClient, sample_instances: lis
     assert "i-0011223344556677a" in inst_ids
     assert "i-0011223344556677b" in inst_ids
     assert "i-0011223344556677c" in inst_ids
-
-    # Verify v1 prefix also works
-    v1_response = client.get("/api/v1/instances")
-    assert v1_response.status_code == 200
-    assert len(v1_response.json()) == 3
 
 
 @pytest.mark.asyncio

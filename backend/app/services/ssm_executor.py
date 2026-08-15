@@ -1,51 +1,119 @@
-"""SSM command executor with output polling, secret redaction, and S3 large output retrieval."""
+import asyncio
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import urlparse
 
 from botocore.exceptions import ClientError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import log_audit
 from app.core.exceptions import (
     AWSClientError,
     AWSPermissionError,
     SSMError,
     SSMTimeoutError,
+    ScriptNotFoundError,
+    ScriptValidationError,
 )
 from app.services.aws_client import get_client, is_permission_error_code
+from app.services.script_registry import get_script
 
 logger = logging.getLogger(__name__)
 
 REDACTED_SECRET = "[REDACTED_SECRET]"
 
-# Regex patterns for sensitive credentials, salts, private keys, and auth headers
-SECRET_PATTERNS: List[re.Pattern] = [
-    # 1. Database passwords (define('DB_PASSWORD', '...'), DB_PASSWORD=..., --password=...)
+# Regex patterns and replacement rules for sensitive credentials, salts, private keys, cookies, and URIs.
+# Ordered from specific patterns to generic ones to prevent partial matching.
+SECRET_PATTERNS: List[Union[Tuple[re.Pattern, str], re.Pattern]] = [
+    # 1. Multi-line Private keys (RSA, OPENSSH, EC, generic, encrypted)
+    re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"
+    ),
+    # 2. Cookies: Set-Cookie: and Cookie: header lines — redact value, keep header name
+    (
+        re.compile(r"(?i)\b(Set-Cookie|Cookie):\s*[^\r\n]+"),
+        r"\1: " + REDACTED_SECRET,
+    ),
+    # 3. Authorization headers (Bearer, Basic, generic header values)
+    (
+        re.compile(r"(?i)\b(Authorization:\s*Bearer\s+)[A-Za-z0-9\-_.=]+"),
+        r"\1" + REDACTED_SECRET,
+    ),
+    (
+        re.compile(r"(?i)\b(Authorization:\s*Basic\s+)[A-Za-z0-9+/=]+"),
+        r"\1" + REDACTED_SECRET,
+    ),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9\-_.=]+"),
+    re.compile(r"(?i)\bBasic\s+[A-Za-z0-9+/=]+"),
+    # 4. URI-embedded credentials: scheme://user:pass@host
+    # schemes: mysql, mysqli, postgres, postgresql, redis, rediss, amqp, amqps, http, https, ftp, ftps, mongodb, ssh
+    (
+        re.compile(
+            r"(?i)\b((?:mysql|mysqli|postgres|postgresql|redis|rediss|amqp|amqps|http|https|ftp|ftps|mongodb|ssh)://[^:\s/@]*:)(?:[^@\s/]+)(@[^\s/]+)"
+        ),
+        r"\g<1>" + REDACTED_SECRET + r"\g<2>",
+    ),
+    # 5. WordPress wp-config.php defines
     re.compile(
         r"define\(\s*['\"]DB_PASSWORD['\"]\s*,\s*['\"][^'\"]*['\"]\s*\)",
         re.IGNORECASE,
     ),
     re.compile(
-        r"DB_PASSWORD\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)",
+        r"define\(\s*['\"](AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT)['\"]\s*,\s*['\"][^'\"]*['\"]\s*\)",
         re.IGNORECASE,
+    ),
+    # 6. MySQL CLI forms (-p<value> with no space or '=', MYSQL_PWD=<value>, --password=)
+    (
+        re.compile(r"(^|\s)-p(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"),
+        r"\g<1>-p" + REDACTED_SECRET,
     ),
     re.compile(
         r"--password\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)",
         re.IGNORECASE,
     ),
-    # 2. WordPress salts and auth keys
+    (
+        re.compile(r"(?i)\b(MYSQL_PWD\s*=\s*)(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"),
+        r"\g<1>" + REDACTED_SECRET,
+    ),
+    # 7. AWS Key Material (AKIA..., ASIA..., aws_secret_access_key, 40-char base64 shape)
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    (
+        re.compile(
+            r"(?i)\b((?:aws_)?access_key_id\s*=\s*)(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"
+        ),
+        r"\g<1>" + REDACTED_SECRET,
+    ),
+    (
+        re.compile(
+            r"(?i)\b(aws_secret_access_key\s*=\s*)(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"
+        ),
+        r"\g<1>" + REDACTED_SECRET,
+    ),
+    (
+        re.compile(
+            r"(?i)\b((?:aws_)?(?:session_token|security_token)\s*=\s*)(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"
+        ),
+        r"\g<1>" + REDACTED_SECRET,
+    ),
+    (
+        re.compile(
+            r"(?i)(['\"]?(?:aws_)?(?:secret_access_key|secret_key|secretkey|api_key|apikey)['\"]?\s*[:=]\s*['\"]?)[A-Za-z0-9/+=]{40}(['\"]?)"
+        ),
+        r"\g<1>" + REDACTED_SECRET + r"\g<2>",
+    ),
+    # 8. Generic connection strings / passwords (keep DB_HOST, DB_USER intact)
+    (
+        re.compile(
+            r"(?i)\b((?:DB_|DATABASE_|MYSQL_|POSTGRES_|REDIS_|PG)?(?:PASSWORD|PASSWD|PASS|SECRET|TOKEN|CLIENT_SECRET|API_SECRET)\s*[:=]\s*)(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)"
+        ),
+        r"\g<1>" + REDACTED_SECRET,
+    ),
     re.compile(
-        r"define\(\s*['\"](AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT)['\"]\s*,\s*['\"][^'\"]*['\"]\s*\)",
+        r"DB_PASSWORD\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s;&|\r\n]+)",
         re.IGNORECASE,
     ),
-    # 3. Private keys (RSA, OPENSSH, EC, generic, encrypted)
-    re.compile(
-        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"
-    ),
-    # 4. Authorization headers (Bearer, Basic)
-    re.compile(r"Bearer\s+[A-Za-z0-9\-_.]+"),
-    re.compile(r"Basic\s+[A-Za-z0-9+/=]+"),
 ]
 
 # Terminal SSM invocation statuses
@@ -60,7 +128,7 @@ TERMINAL_STATUSES: set[str] = {
 
 
 def redact_secrets(text: Optional[str]) -> str:
-    """Redact sensitive values such as DB passwords, WP salts, private keys, and auth headers.
+    """Redact sensitive values such as DB passwords, WP salts, private keys, cookies, URI credentials, and auth headers.
 
     Replaces matched secret substrings with '[REDACTED_SECRET]'. Preserves normal log output.
     """
@@ -72,8 +140,12 @@ def redact_secrets(text: Optional[str]) -> str:
         return text
 
     redacted = text
-    for pattern in SECRET_PATTERNS:
-        redacted = pattern.sub(REDACTED_SECRET, redacted)
+    for item in SECRET_PATTERNS:
+        if isinstance(item, tuple):
+            pattern, replacement = item
+            redacted = pattern.sub(replacement, redacted)
+        else:
+            redacted = item.sub(REDACTED_SECRET, redacted)
     return redacted
 
 
@@ -183,34 +255,50 @@ class SSMExecutor:
             self._s3_client = get_client("s3", region_name=self.region_name)
         return self._s3_client
 
-    def send_command(
+    async def send_command(
         self,
         instance_id: str,
-        command: str,
+        script_id: str,
+        parameters: Optional[Dict[str, Any]] = None,
         timeout_seconds: int = 300,
         s3_bucket: Optional[str] = None,
         s3_key_prefix: Optional[str] = None,
+        db: Optional[AsyncSession] = None,
     ) -> str:
-        """Send an AWS-RunShellScript command via SSM client.
+        """Send a versioned allow-listed script command via SSM client.
+
+        Looks up the script in the script registry, validates parameters against schema,
+        shell-quotes all parameter values, interpolates into script template, and sends
+        via AWS-RunShellScript document.
+
+        Records invocation in audit log (actor='ssm-executor', action='ssm.run_script')
+        when a database session is provided.
 
         Args:
             instance_id: Target EC2 instance ID (e.g. 'i-0123456789abcdef0').
-            command: Shell script or command string to execute.
+            script_id: Allow-listed script identifier registered in the script registry.
+            parameters: Optional dictionary of parameter values matching script schema.
             timeout_seconds: Timeout in seconds for script execution on target.
             s3_bucket: Optional S3 bucket name for command output.
             s3_key_prefix: Optional S3 key prefix for command output.
+            db: Optional active AsyncSession to write audit log entry.
 
         Returns:
             SSM command_id string.
 
         Raises:
+            ScriptNotFoundError: If script_id is not registered.
+            ScriptValidationError: If parameter validation or quoting fails.
             AWSPermissionError: If IAM permissions are missing.
             AWSClientError: If SSM client call fails.
         """
+        script = get_script(script_id)
+        rendered_script = script.render(parameters)
+
         params: Dict[str, Any] = {
             "InstanceIds": [instance_id],
             "DocumentName": "AWS-RunShellScript",
-            "Parameters": {"commands": [command]},
+            "Parameters": {"commands": [rendered_script]},
             "TimeoutSeconds": timeout_seconds,
         }
 
@@ -220,15 +308,48 @@ class SSMExecutor:
             params["OutputS3KeyPrefix"] = s3_key_prefix
 
         try:
-            response = self.ssm.send_command(**params)
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None, lambda: self.ssm.send_command(**params)
+            )
             command_obj = response.get("Command", {})
             command_id = command_obj.get("CommandId", "")
             if not command_id:
-                raise SSMError("SSM send_command did not return a valid CommandId", response=response)
-            logger.info("Sent SSM command %s to instance %s", command_id, instance_id)
+                raise SSMError(
+                    "SSM send_command did not return a valid CommandId",
+                    response=response,
+                )
+            logger.info(
+                "Sent SSM script '%s' (v%s, hash=%s) as command %s to instance %s",
+                script.id,
+                script.version,
+                script.sha256_hash,
+                command_id,
+                instance_id,
+            )
+
+            # Record in audit log if DB session is provided
+            if db is not None:
+                await log_audit(
+                    db=db,
+                    actor="ssm-executor",
+                    action="ssm.run_script",
+                    resource_type="ec2_instance",
+                    resource_id=instance_id,
+                    details={
+                        "script_id": script.id,
+                        "version": script.version,
+                        "sha256_hash": script.sha256_hash,
+                        "command_id": command_id,
+                        "parameters": parameters or {},
+                    },
+                )
+
             return command_id
         except ClientError as e:
-            error_response = e.response.get("Error", {}) if hasattr(e, "response") else {}
+            error_response = (
+                e.response.get("Error", {}) if hasattr(e, "response") else {}
+            )
             error_code = error_response.get("Code", "Unknown")
             error_msg = error_response.get("Message", str(e))
 
@@ -245,7 +366,7 @@ class SSMExecutor:
                 response=e.response if hasattr(e, "response") else {},
             ) from e
 
-    def poll_command(
+    async def poll_command(
         self,
         command_id: str,
         instance_id: str,
@@ -254,10 +375,10 @@ class SSMExecutor:
         s3_bucket: Optional[str] = None,
         s3_key_prefix: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Poll get_command_invocation until a terminal state is reached.
+        """Poll get_command_invocation asynchronously until a terminal state is reached.
 
         Redacts secrets in stdout and stderr. Handles large output (>24KB) by downloading
-        from S3 if configured.
+        from S3 if configured. Non-blocking with asyncio event loop.
 
         Args:
             command_id: The SSM Command ID returned by send_command.
@@ -288,6 +409,7 @@ class SSMExecutor:
             AWSClientError: If SSM client call fails.
         """
         start_time = time.monotonic()
+        loop = asyncio.get_running_loop()
 
         while True:
             elapsed = time.monotonic() - start_time
@@ -297,18 +419,23 @@ class SSMExecutor:
                 )
 
             try:
-                response = self.ssm.get_command_invocation(
-                    CommandId=command_id,
-                    InstanceId=instance_id,
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: self.ssm.get_command_invocation(
+                        CommandId=command_id,
+                        InstanceId=instance_id,
+                    ),
                 )
             except ClientError as e:
-                error_response = e.response.get("Error", {}) if hasattr(e, "response") else {}
+                error_response = (
+                    e.response.get("Error", {}) if hasattr(e, "response") else {}
+                )
                 error_code = error_response.get("Code", "Unknown")
                 error_msg = error_response.get("Message", str(e))
 
                 # InvocationDoesNotExist may occur briefly right after send_command
                 if error_code == "InvocationDoesNotExist":
-                    time.sleep(poll_interval)
+                    await asyncio.sleep(poll_interval)
                     continue
 
                 if is_permission_error_code(error_code):
@@ -328,7 +455,9 @@ class SSMExecutor:
 
             if status in TERMINAL_STATUSES:
                 status_details = response.get("StatusDetails", status)
-                exit_code = response.get("ResponseCode", 0 if status == "Success" else -1)
+                exit_code = response.get(
+                    "ResponseCode", 0 if status == "Success" else -1
+                )
 
                 stdout = response.get("StandardOutputContent", "")
                 stderr = response.get("StandardErrorContent", "")
@@ -340,13 +469,19 @@ class SSMExecutor:
                 if stdout_url:
                     bucket, key = parse_s3_url(stdout_url)
                     if bucket and key:
-                        s3_content = download_s3_text(self.s3, bucket, key)
+                        s3_content = await loop.run_in_executor(
+                            None, download_s3_text, self.s3, bucket, key
+                        )
                         if s3_content is not None:
                             stdout = s3_content
-                elif s3_bucket and (len(stdout) >= 24000 or stdout.endswith("--output truncated--")):
+                elif s3_bucket and (
+                    len(stdout) >= 24000 or stdout.endswith("--output truncated--")
+                ):
                     prefix = f"{s3_key_prefix.rstrip('/')}/" if s3_key_prefix else ""
                     key = f"{prefix}{command_id}/{instance_id}/awsrunShellScript/0.awsrunShellScript/stdout"
-                    s3_content = download_s3_text(self.s3, s3_bucket, key)
+                    s3_content = await loop.run_in_executor(
+                        None, download_s3_text, self.s3, s3_bucket, key
+                    )
                     if s3_content is not None:
                         stdout = s3_content
 
@@ -354,13 +489,19 @@ class SSMExecutor:
                 if stderr_url:
                     bucket, key = parse_s3_url(stderr_url)
                     if bucket and key:
-                        s3_content = download_s3_text(self.s3, bucket, key)
+                        s3_content = await loop.run_in_executor(
+                            None, download_s3_text, self.s3, bucket, key
+                        )
                         if s3_content is not None:
                             stderr = s3_content
-                elif s3_bucket and (len(stderr) >= 8000 or stderr.endswith("--output truncated--")):
+                elif s3_bucket and (
+                    len(stderr) >= 8000 or stderr.endswith("--output truncated--")
+                ):
                     prefix = f"{s3_key_prefix.rstrip('/')}/" if s3_key_prefix else ""
                     key = f"{prefix}{command_id}/{instance_id}/awsrunShellScript/0.awsrunShellScript/stderr"
-                    s3_content = download_s3_text(self.s3, s3_bucket, key)
+                    s3_content = await loop.run_in_executor(
+                        None, download_s3_text, self.s3, s3_bucket, key
+                    )
                     if s3_content is not None:
                         stderr = s3_content
 
@@ -383,10 +524,12 @@ class SSMExecutor:
                     "standard_error_url": stderr_url,
                 }
 
-            time.sleep(poll_interval)
+            await asyncio.sleep(poll_interval)
 
-    def cancel_command(self, command_id: str, instance_id: Optional[str] = None) -> bool:
-        """Cancel an in-flight SSM command.
+    async def cancel_command(
+        self, command_id: str, instance_id: Optional[str] = None
+    ) -> bool:
+        """Cancel an in-flight SSM command asynchronously.
 
         Args:
             command_id: The ID of the SSM command to cancel.
@@ -400,9 +543,13 @@ class SSMExecutor:
             params["InstanceIds"] = [instance_id]
 
         try:
-            self.ssm.cancel_command(**params)
-            logger.info("Cancelled SSM command %s (instance=%s)", command_id, instance_id)
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, lambda: self.ssm.cancel_command(**params))
+            logger.info(
+                "Cancelled SSM command %s (instance=%s)", command_id, instance_id
+            )
             return True
         except ClientError as e:
             logger.warning("Failed to cancel SSM command %s: %s", command_id, e)
             return False
+

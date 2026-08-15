@@ -5,16 +5,17 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 try:
+    from app.api.auth import get_current_user
     from app.config import get_settings
     from app.database import get_db
-    from app.jobs.engine import create_job, get_job, list_jobs
+    from app.jobs.engine import create_job, fail_job, get_job, list_jobs, transition
     from app.jobs.state_machine import JobStatus, JobType, StepStatus
     from app.models.alb import ALB, ALBListener, ALBRule, TargetGroup
     from app.models.instance import EC2Instance
@@ -22,9 +23,10 @@ try:
     from app.models.rds import RDSInstance
     from app.models.site import Domain, WordPressSite
     from app.models.topology import TrafficPath
+    from app.models.user import User
     from app.models.workspace import WorkspaceConfig
     from app.services.alb_discovery import discover_albs
-    from app.services.aws_client import get_client
+    from app.services.aws_client import get_client, get_effective_region
     from app.services.ec2_discovery import (
         _fetch_raw_ec2_instances,
         _fetch_raw_ssm_information,
@@ -32,9 +34,10 @@ try:
     )
     from app.services.rds_discovery import discover_rds_instances
 except ImportError:
+    from backend.app.api.auth import get_current_user
     from backend.app.config import get_settings
     from backend.app.database import get_db
-    from backend.app.jobs.engine import create_job, get_job, list_jobs
+    from backend.app.jobs.engine import create_job, fail_job, get_job, list_jobs, transition
     from backend.app.jobs.state_machine import JobStatus, JobType, StepStatus
     from backend.app.models.alb import ALB, ALBListener, ALBRule, TargetGroup
     from backend.app.models.instance import EC2Instance
@@ -42,9 +45,10 @@ except ImportError:
     from backend.app.models.rds import RDSInstance
     from backend.app.models.site import Domain, WordPressSite
     from backend.app.models.topology import TrafficPath
+    from backend.app.models.user import User
     from backend.app.models.workspace import WorkspaceConfig
     from backend.app.services.alb_discovery import discover_albs
-    from backend.app.services.aws_client import get_client
+    from backend.app.services.aws_client import get_client, get_effective_region
     from backend.app.services.ec2_discovery import (
         _fetch_raw_ec2_instances,
         _fetch_raw_ssm_information,
@@ -98,16 +102,91 @@ class DiscoveryJobResponse(BaseModel):
     completed_at: Optional[datetime] = None
     heartbeat_at: Optional[datetime] = None
     error_message: Optional[str] = None
+    permission_gaps_json: Optional[str] = None
+    permission_gaps: List[Dict[str, Any]] = Field(default_factory=list)
     steps: List[JobStepResponse] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("permission_gaps", mode="before")
+    @classmethod
+    def parse_permission_gaps(cls, v: Any) -> List[Dict[str, Any]]:
+        if isinstance(v, list):
+            return v
+        if isinstance(v, str) and v.strip():
+            try:
+                parsed = json.loads(v)
+                return parsed if isinstance(parsed, list) else []
+            except Exception:
+                return []
+        return []
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_permission_gaps(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if not data.get("permission_gaps") and data.get("permission_gaps_json"):
+                try:
+                    data["permission_gaps"] = json.loads(data["permission_gaps_json"])
+                except Exception:
+                    data["permission_gaps"] = []
+        return data
+
+
+def _append_permission_gaps(job: Job, new_gaps: List[Dict[str, Any]]) -> None:
+    """Append structured permission gaps to job.permission_gaps_json without duplicates."""
+    if not new_gaps:
+        return
+    existing_gaps: List[Dict[str, Any]] = []
+    if job.permission_gaps_json:
+        try:
+            parsed = json.loads(job.permission_gaps_json)
+            if isinstance(parsed, list):
+                existing_gaps = parsed
+        except Exception:
+            existing_gaps = []
+
+    for gap in new_gaps:
+        if not isinstance(gap, dict):
+            continue
+        service = gap.get("service") or "elasticloadbalancing"
+        action = gap.get("action") or "Unknown"
+        error_code = gap.get("error_code") or "AccessDenied"
+        message = gap.get("message") or ""
+        resource_arn = gap.get("resource_arn")
+        required_iam_action = gap.get("required_iam_action") or f"{service}:{action}"
+        required_iam_policy = (
+            gap.get("required_iam_policy")
+            or f'{{"Effect": "Allow", "Action": "{required_iam_action}", "Resource": "{resource_arn or "*"}"}}'
+        )
+
+        entry = {
+            "service": service,
+            "action": action,
+            "error_code": error_code,
+            "resource_arn": resource_arn,
+            "message": message,
+            "required_iam_action": required_iam_action,
+            "required_iam_policy": required_iam_policy,
+        }
+
+        # Deduplicate based on service, action, resource_arn
+        if not any(
+            g.get("service") == entry["service"]
+            and g.get("action") == entry["action"]
+            and g.get("resource_arn") == entry["resource_arn"]
+            for g in existing_gaps
+        ):
+            existing_gaps.append(entry)
+
+    job.permission_gaps_json = json.dumps(existing_gaps)
 
 
 class DiscoveryTriggerRequest(BaseModel):
     """Schema for triggering infrastructure discovery."""
 
     region_name: Optional[str] = None
-    initiated_by: Optional[str] = "system"
+    initiated_by: Optional[str] = None
 
 
 # ==============================================================================
@@ -163,7 +242,10 @@ async def reconcile_infrastructure(db: AsyncSession) -> Dict[str, int]:
     res_albs = await db.execute(stmt_albs)
     albs = list(res_albs.scalars().all())
 
-    stmt_sites = select(WordPressSite).options(selectinload(WordPressSite.domains))
+    stmt_sites = select(WordPressSite).options(
+        selectinload(WordPressSite.domains),
+        selectinload(WordPressSite.instance),
+    )
     res_sites = await db.execute(stmt_sites)
     sites = list(res_sites.scalars().all())
 
@@ -373,31 +455,54 @@ async def run_infrastructure_discovery(
     if job is None:
         raise ValueError(f"Job with id {job_id} not found")
 
-    now = datetime.now(timezone.utc)
-    job.status = JobStatus.RUNNING.value
-    job.started_at = now
-    job.heartbeat_at = now
+    await transition(db, job, JobStatus.RUNNING.value)
     await db.commit()
 
     # Determine region from workspace config if not explicitly provided
-    if not region_name:
+    try:
         stmt_w = select(WorkspaceConfig).limit(1)
         res_w = await db.execute(stmt_w)
         w_config = res_w.scalar_one_or_none()
-        if w_config and w_config.aws_region:
-            region_name = w_config.aws_region
-        else:
-            settings = get_settings()
-            region_name = settings.AWS_REGION or "us-west-2"
+        workspace_region = get_effective_region(w_config)
+        resolved_region = region_name or workspace_region
 
-    if ec2_client is None:
-        ec2_client = get_client("ec2", region_name=region_name)
-    if ssm_client is None:
-        ssm_client = get_client("ssm", region_name=region_name)
-    if elbv2_client is None:
-        elbv2_client = get_client("elbv2", region_name=region_name)
-    if rds_client is None:
-        rds_client = get_client("rds", region_name=region_name)
+        if ec2_client is None:
+            ec2_client = get_client(
+                "ec2",
+                region_name=resolved_region,
+                workspace_region=workspace_region,
+            )
+        if ssm_client is None:
+            ssm_client = get_client(
+                "ssm",
+                region_name=resolved_region,
+                workspace_region=workspace_region,
+            )
+        if elbv2_client is None:
+            elbv2_client = get_client(
+                "elbv2",
+                region_name=resolved_region,
+                workspace_region=workspace_region,
+            )
+        if rds_client is None:
+            rds_client = get_client(
+                "rds",
+                region_name=resolved_region,
+                workspace_region=workspace_region,
+            )
+    except Exception as exc:
+        logger.error(
+            "Failed to initialize AWS clients for discovery job %s: %s",
+            job_id,
+            exc,
+        )
+        await db.rollback()
+        failed_job = await fail_job(
+            db,
+            job_id,
+            error_message=f"AWS client construction failed: {exc}",
+        )
+        return failed_job
 
     step_map = {step.step_name: step for step in job.steps}
     step_errors: List[str] = []
@@ -545,26 +650,49 @@ async def run_infrastructure_discovery(
             alb_results = await discover_albs(elbv2_client=elbv2_client, db_session=db)
             gaps = alb_results.get("permission_gaps", [])
             stats = alb_results.get("stats", {})
+            albs_count = stats.get("albs_count", 0)
+            listeners_count = stats.get("listeners_count", 0)
+            rules_count = stats.get("rules_count", 0)
+            target_groups_count = stats.get("target_groups_count", 0)
+
             if gaps:
+                _append_permission_gaps(job, gaps)
                 gap_msgs = [
-                    f"{g.get('error_code', 'Gap')}: {g.get('message', 'Permission denied')}"
+                    f"{g.get('action', 'ELBv2')}: {g.get('error_code', 'Gap')} - {g.get('message', 'Permission denied')}"
                     for g in gaps
                 ]
-                step_alb.status = StepStatus.FAILED.value
-                step_alb.completed_at = datetime.now(timezone.utc)
-                step_alb.log_output = (
-                    f"Permission gap / error discovering ALBs: {'; '.join(gap_msgs)}"
-                )
-                step_errors.append(f"enumerate_albs: {'; '.join(gap_msgs)}")
+
+                # A step fails only when it produced NO usable results (e.g. describe_load_balancers was denied)
+                root_alb_gap = any(g.get("action") == "DescribeLoadBalancers" for g in gaps)
+                has_usable_results = (albs_count > 0 or target_groups_count > 0) and not root_alb_gap
+
+                if not has_usable_results and root_alb_gap:
+                    step_alb.status = StepStatus.FAILED.value
+                    step_alb.completed_at = datetime.now(timezone.utc)
+                    step_alb.log_output = (
+                        f"Permission gap / error discovering ALBs: {'; '.join(gap_msgs)}"
+                    )
+                    step_errors.append(f"enumerate_albs: {'; '.join(gap_msgs)}")
+                else:
+                    # Partial discovery succeeded: do NOT mark step as FAILED
+                    step_alb.status = StepStatus.COMPLETED.value
+                    step_alb.completed_at = datetime.now(timezone.utc)
+                    step_alb.log_output = (
+                        f"Discovered {albs_count} ALB(s), "
+                        f"{listeners_count} listener(s), "
+                        f"{rules_count} rule(s), "
+                        f"{target_groups_count} target group(s). "
+                        f"Permission gap(s) encountered: {'; '.join(gap_msgs)}"
+                    )
                 await db.commit()
             else:
                 step_alb.status = StepStatus.COMPLETED.value
                 step_alb.completed_at = datetime.now(timezone.utc)
                 step_alb.log_output = (
-                    f"Discovered {stats.get('albs_count', 0)} ALB(s), "
-                    f"{stats.get('listeners_count', 0)} listener(s), "
-                    f"{stats.get('rules_count', 0)} rule(s), "
-                    f"{stats.get('target_groups_count', 0)} target group(s)."
+                    f"Discovered {albs_count} ALB(s), "
+                    f"{listeners_count} listener(s), "
+                    f"{rules_count} rule(s), "
+                    f"{target_groups_count} target group(s)."
                 )
                 await db.commit()
         except Exception as exc:
@@ -591,13 +719,25 @@ async def run_infrastructure_discovery(
         await db.commit()
 
         try:
-            rds_instances = await discover_rds_instances(
-                rds_client=rds_client, db_session=db
+            rds_instances, rds_gaps = await discover_rds_instances(
+                rds_client=rds_client, db_session=db, return_gaps=True
             )
-            step_rds.status = StepStatus.COMPLETED.value
-            step_rds.completed_at = datetime.now(timezone.utc)
-            step_rds.log_output = f"Discovered {len(rds_instances)} RDS instance(s)."
-            await db.commit()
+            if rds_gaps:
+                _append_permission_gaps(job, rds_gaps)
+                gap_msgs = [
+                    f"{g.get('action', 'RDS')}: {g.get('error_code', 'Gap')} - {g.get('message', 'Permission denied')}"
+                    for g in rds_gaps
+                ]
+                step_rds.status = StepStatus.FAILED.value
+                step_rds.completed_at = datetime.now(timezone.utc)
+                step_rds.log_output = f"Permission gap discovering RDS instances: {'; '.join(gap_msgs)}"
+                step_errors.append(f"enumerate_rds: {'; '.join(gap_msgs)}")
+                await db.commit()
+            else:
+                step_rds.status = StepStatus.COMPLETED.value
+                step_rds.completed_at = datetime.now(timezone.utc)
+                step_rds.log_output = f"Discovered {len(rds_instances)} RDS instance(s)."
+                await db.commit()
         except Exception as exc:
             logger.error("Step enumerate_rds failed: %s", exc)
             await db.rollback()
@@ -648,14 +788,11 @@ async def run_infrastructure_discovery(
     # -------------------------------------------------------------------------
     job = await get_job(db, job_id)
     if job:
-        now_fin = datetime.now(timezone.utc)
-        job.completed_at = now_fin
-        job.heartbeat_at = now_fin
         if step_errors:
-            job.status = JobStatus.FAILED.value
-            job.error_message = "; ".join(step_errors)
+            error_msg = "; ".join(step_errors)
+            await transition(db, job, JobStatus.FAILED.value, reason=error_msg)
         else:
-            job.status = JobStatus.COMPLETED.value
+            await transition(db, job, JobStatus.COMPLETED.value)
             job.error_message = None
         await db.commit()
 
@@ -673,26 +810,38 @@ router = APIRouter()
 @router.post(
     "/infrastructure",
     response_model=DiscoveryJobResponse,
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 @router.post(
     "/infrastructure/trigger",
     response_model=DiscoveryJobResponse,
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def trigger_infrastructure_discovery(
+    fastapi_request: Request,
     request_data: Optional[DiscoveryTriggerRequest] = None,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DiscoveryJobResponse:
-    """Trigger an infrastructure discovery job across EC2, SSM, ALB, RDS, and traffic paths."""
+    """Queue an infrastructure discovery job across EC2, SSM, ALB, RDS, and traffic paths.
+
+    Returns 202 with the created job immediately (finding H2). The job runner
+    picks the job up on its next poll; callers track progress with
+    ``GET /discovery/infrastructure/status``.
+
+    When the runner is disabled (``JOB_RUNNER_ENABLED=false``) the pipeline is
+    executed inline so the endpoint still completes work in single-process
+    deployments and in tests that assert end-to-end behaviour.
+    """
     initiated_by = (
         request_data.initiated_by
         if request_data and request_data.initiated_by
-        else "system"
+        else (current_user.username if current_user else "system")
     )
     region_name = request_data.region_name if request_data else None
 
-    # Create the job with ordered steps
+    # Create the job with ordered steps. Status is `pending`, which is what the
+    # runner polls for.
     job = await create_job(
         db=db,
         job_type=JobType.DISCOVERY,
@@ -701,12 +850,28 @@ async def trigger_infrastructure_discovery(
         initiated_by=initiated_by,
     )
 
-    # Execute discovery workflow
-    executed_job = await run_infrastructure_discovery(
-        db=db,
-        job_id=job.id,
-        region_name=region_name,
-    )
+    runner = getattr(getattr(fastapi_request.app, "state", None), "job_runner", None)
+    if runner is not None and getattr(runner, "is_running", False):
+        # The runner owns execution from here. Do not block the request.
+        loaded = await get_job(db, job.id)
+        return DiscoveryJobResponse.model_validate(loaded or job)
+
+    # No runner available — execute inline, preserving the previous behaviour.
+    try:
+        executed_job = await run_infrastructure_discovery(
+            db=db,
+            job_id=job.id,
+            region_name=region_name,
+        )
+    except Exception as exc:
+        logger.error("Error executing discovery workflow: %s", exc)
+        executed_job = await get_job(db, job.id)
+        if executed_job:
+            return DiscoveryJobResponse.model_validate(executed_job)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Discovery job failed: {exc}",
+        )
 
     return DiscoveryJobResponse.model_validate(executed_job)
 

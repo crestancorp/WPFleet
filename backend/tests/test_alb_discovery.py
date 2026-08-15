@@ -966,3 +966,125 @@ def test_pagination_helper_with_markers():
     assert [i["LoadBalancerArn"] for i in items] == ["arn:1", "arn:2", "arn:3"]
     assert call_count == 2
     assert len(gaps) == 0
+
+
+async def test_alb_and_target_group_staleness_lifecycle(
+    db_session: AsyncSession,
+    seeded_ec2_instances: List[EC2Instance],
+):
+    """Verify absent ALBs, listeners, and target groups are marked 'absent', flip back to 'present' upon reappearance, and permission gaps preserve state."""
+    client = MockELBv2Client()
+
+    # --- Run 1: Full discovery of all resources ---
+    res1 = await discover_albs(client, db_session)
+    assert res1["stats"]["albs_count"] == 2
+    assert res1["stats"]["target_groups_count"] == 2
+
+    # Query initial records and record IDs and last_seen_at
+    stmt_albs = select(ALB).order_by(ALB.name)
+    albs_run1 = (await db_session.execute(stmt_albs)).scalars().all()
+    assert len(albs_run1) == 2
+    dev_alb, prod_alb = albs_run1[0], albs_run1[1]
+    dev_alb_id = dev_alb.id
+    prod_alb_id = prod_alb.id
+    assert dev_alb.inventory_state == "present"
+    assert dev_alb.last_seen_at is not None
+    assert prod_alb.inventory_state == "present"
+    assert prod_alb.last_seen_at is not None
+    dev_alb_last_seen_1 = dev_alb.last_seen_at
+
+    stmt_tgs = select(TargetGroup).order_by(TargetGroup.name)
+    tgs_run1 = (await db_session.execute(stmt_tgs)).scalars().all()
+    tg_dev, tg_prod = tgs_run1[0], tgs_run1[1]
+    tg_dev_id = tg_dev.id
+    tg_prod_id = tg_prod.id
+    assert tg_dev.inventory_state == "present"
+    assert tg_prod.inventory_state == "present"
+    tg_dev_last_seen_1 = tg_dev.last_seen_at
+
+    stmt_listeners = select(ALBListener).where(ALBListener.alb_id == dev_alb_id)
+    dev_listeners_1 = (await db_session.execute(stmt_listeners)).scalars().all()
+    assert len(dev_listeners_1) == 1
+    dev_listener_id = dev_listeners_1[0].id
+    assert dev_listeners_1[0].inventory_state == "present"
+
+    # --- Run 2: dev-alb and dev-tg are removed from AWS (only prod returned) ---
+    client.load_balancers_response = {
+        "LoadBalancers": [MOCK_DESCRIBE_LOAD_BALANCERS_RESPONSE["LoadBalancers"][0]]  # Only prod-alb
+    }
+    client.target_groups_response = {
+        "TargetGroups": [MOCK_TARGET_GROUPS_RESPONSE["TargetGroups"][0]]  # Only tg-wp-prod
+    }
+
+    res2 = await discover_albs(client, db_session)
+    assert res2["stats"]["albs_count"] == 1
+    assert res2["stats"]["target_groups_count"] == 1
+
+    # In DB, ALL resources must still exist with SAME primary keys
+    albs_run2 = (await db_session.execute(stmt_albs)).scalars().all()
+    assert len(albs_run2) == 2
+    dev_alb_2, prod_alb_2 = albs_run2[0], albs_run2[1]
+    assert dev_alb_2.id == dev_alb_id
+    assert dev_alb_2.inventory_state == "absent"
+    assert dev_alb_2.last_seen_at == dev_alb_last_seen_1  # Preserves last valid seen timestamp
+
+    assert prod_alb_2.id == prod_alb_id
+    assert prod_alb_2.inventory_state == "present"
+
+    tgs_run2 = (await db_session.execute(stmt_tgs)).scalars().all()
+    assert len(tgs_run2) == 2
+    tg_dev_2, tg_prod_2 = tgs_run2[0], tgs_run2[1]
+    assert tg_dev_2.id == tg_dev_id
+    assert tg_dev_2.inventory_state == "absent"
+    assert tg_prod_2.id == tg_prod_id
+    assert tg_prod_2.inventory_state == "present"
+
+    dev_listeners_2 = (await db_session.execute(stmt_listeners)).scalars().all()
+    assert len(dev_listeners_2) == 1
+    assert dev_listeners_2[0].id == dev_listener_id
+    assert dev_listeners_2[0].inventory_state == "absent"
+
+    # --- Run 3: Permission gap run (AccessDenied on describe_load_balancers and describe_target_groups) ---
+    def _mock_error_lb(**kwargs):
+        raise _make_client_error("AccessDenied", "User not authorized to perform describe_load_balancers")
+
+    def _mock_error_tg(**kwargs):
+        raise _make_client_error("AccessDenied", "User not authorized to perform describe_target_groups")
+
+    client.describe_load_balancers = _mock_error_lb
+    client.describe_target_groups = _mock_error_tg
+
+    res3 = await discover_albs(client, db_session)
+    assert len(res3["permission_gaps"]) >= 1
+
+    # DB state must remain completely UNTOUCHED (PRD §11 guard: no soft erase)
+    albs_run3 = (await db_session.execute(stmt_albs)).scalars().all()
+    assert albs_run3[0].inventory_state == "absent"
+    assert albs_run3[1].inventory_state == "present"
+
+    tgs_run3 = (await db_session.execute(stmt_tgs)).scalars().all()
+    assert tgs_run3[0].inventory_state == "absent"
+    assert tgs_run3[1].inventory_state == "present"
+
+    # --- Run 4: Resources reappear in AWS ---
+    client = MockELBv2Client()  # Reset to full responses
+    res4 = await discover_albs(client, db_session)
+    assert res4["stats"]["albs_count"] == 2
+    assert res4["stats"]["target_groups_count"] == 2
+
+    albs_run4 = (await db_session.execute(stmt_albs)).scalars().all()
+    dev_alb_4, prod_alb_4 = albs_run4[0], albs_run4[1]
+    assert dev_alb_4.id == dev_alb_id
+    assert dev_alb_4.inventory_state == "present"
+    assert dev_alb_4.last_seen_at >= dev_alb_last_seen_1
+
+    tgs_run4 = (await db_session.execute(stmt_tgs)).scalars().all()
+    tg_dev_4 = tgs_run4[0]
+    assert tg_dev_4.id == tg_dev_id
+    assert tg_dev_4.inventory_state == "present"
+    assert tg_dev_4.last_seen_at >= tg_dev_last_seen_1
+
+    dev_listeners_4 = (await db_session.execute(stmt_listeners)).scalars().all()
+    assert dev_listeners_4[0].id == dev_listener_id
+    assert dev_listeners_4[0].inventory_state == "present"
+

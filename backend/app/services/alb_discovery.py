@@ -17,7 +17,52 @@ from app.services.aws_client import (
     safe_aws_call,
 )
 
-logger = logging.getLogger(__name__)
+ACRONYMS = {
+    "db": "DB",
+    "ec2": "EC2",
+    "alb": "ALB",
+    "ssm": "SSM",
+    "iam": "IAM",
+    "acm": "ACM",
+    "ip": "IP",
+    "dns": "DNS",
+    "arn": "ARN",
+    "vpc": "VPC",
+}
+
+
+def _format_elbv2_gap(
+    method_name: str,
+    raw_gap: Dict[str, Any],
+    kwargs: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Format structured permission gap for an ELBv2 API call."""
+    parts = method_name.split("_")
+    action_name = "".join(ACRONYMS.get(p.lower(), p.capitalize()) for p in parts)
+    service = "elasticloadbalancing"
+    iam_action = f"{service}:{action_name}"
+    resource_arn = (
+        kwargs.get("ListenerArn")
+        or kwargs.get("LoadBalancerArn")
+        or kwargs.get("TargetGroupArn")
+        or kwargs.get("ResourceArn")
+        or raw_gap.get("resource_arn")
+    )
+    error_code = raw_gap.get("error_code") or "AccessDenied"
+    message = raw_gap.get("message") or ""
+    required_iam_policy = (
+        f'{{"Effect": "Allow", "Action": "{iam_action}", "Resource": "{resource_arn or "*"}"}}'
+    )
+    return {
+        "permission_gap": True,
+        "service": service,
+        "action": action_name,
+        "error_code": error_code,
+        "resource_arn": resource_arn,
+        "message": message,
+        "required_iam_action": iam_action,
+        "required_iam_policy": required_iam_policy,
+    }
 
 
 def _call_elbv2_paginated(
@@ -42,7 +87,7 @@ def _call_elbv2_paginated(
             page_iterator = paginator.paginate(**kwargs)
             for page in page_iterator:
                 if is_permission_gap(page):
-                    permission_gaps.append(page)
+                    permission_gaps.append(_format_elbv2_gap(method_name, page, kwargs))
                     break
                 items.extend(page.get(result_key, []))
             return items, permission_gaps
@@ -60,7 +105,7 @@ def _call_elbv2_paginated(
         response = safe_aws_call(func, **call_kwargs)
 
         if is_permission_gap(response):
-            permission_gaps.append(response)
+            permission_gaps.append(_format_elbv2_gap(method_name, response, kwargs))
             break
 
         if not isinstance(response, dict):
@@ -191,12 +236,16 @@ async def discover_albs(
     # -------------------------------------------------------------------------
     raw_albs, gaps = _call_elbv2_paginated(client, "describe_load_balancers", "LoadBalancers")
     all_permission_gaps.extend(gaps)
+    alb_had_permission_gap = len(gaps) > 0
+
+    discovered_alb_arns = set()
 
     for lb_data in raw_albs:
         arn = lb_data.get("LoadBalancerArn")
         if not arn:
             continue
 
+        discovered_alb_arns.add(arn)
         name = lb_data.get("LoadBalancerName", "")
         dns_name = lb_data.get("DNSName", "")
         scheme = lb_data.get("Scheme", "internet-facing")
@@ -221,7 +270,9 @@ async def discover_albs(
             alb_row.vpc_id = vpc_id
             alb_row.state = state
             alb_row.alb_type = alb_type
-            alb_row.discovered_at = now
+            alb_row.inventory_state = "present"
+            alb_row.last_seen_at = now
+            alb_row.updated_at = now
         else:
             alb_row = ALB(
                 arn=arn,
@@ -231,7 +282,10 @@ async def discover_albs(
                 vpc_id=vpc_id,
                 state=state,
                 alb_type=alb_type,
+                inventory_state="present",
+                last_seen_at=now,
                 discovered_at=now,
+                updated_at=now,
             )
             db_session.add(alb_row)
 
@@ -248,12 +302,16 @@ async def discover_albs(
             LoadBalancerArn=arn,
         )
         all_permission_gaps.extend(listener_gaps)
+        listener_had_permission_gap = len(listener_gaps) > 0
+
+        discovered_listener_arns = set()
 
         for listener_data in raw_listeners:
             listener_arn = listener_data.get("ListenerArn")
             if not listener_arn:
                 continue
 
+            discovered_listener_arns.add(listener_arn)
             port = listener_data.get("Port", 80)
             protocol = listener_data.get("Protocol", "HTTP")
             ssl_policy = listener_data.get("SslPolicy")
@@ -283,7 +341,9 @@ async def discover_albs(
                 listener_row.default_action_type = default_action_type
                 listener_row.target_group_arn = target_group_arn
                 listener_row.certificate_arns_json = certs_json
-                listener_row.discovered_at = now
+                listener_row.inventory_state = "present"
+                listener_row.last_seen_at = now
+                listener_row.updated_at = now
             else:
                 listener_row = ALBListener(
                     alb_id=alb_row.id,
@@ -294,7 +354,10 @@ async def discover_albs(
                     default_action_type=default_action_type,
                     target_group_arn=target_group_arn,
                     certificate_arns_json=certs_json,
+                    inventory_state="present",
+                    last_seen_at=now,
                     discovered_at=now,
+                    updated_at=now,
                 )
                 db_session.add(listener_row)
 
@@ -311,12 +374,16 @@ async def discover_albs(
                 ListenerArn=listener_arn,
             )
             all_permission_gaps.extend(rule_gaps)
+            rule_had_permission_gap = len(rule_gaps) > 0
+
+            discovered_rule_arns = set()
 
             for rule_data in raw_rules:
                 rule_arn = rule_data.get("RuleArn")
                 if not rule_arn:
                     continue
 
+                discovered_rule_arns.add(rule_arn)
                 priority = str(rule_data.get("Priority", "default"))
                 conditions = rule_data.get("Conditions")
                 actions = rule_data.get("Actions")
@@ -333,7 +400,9 @@ async def discover_albs(
                     rule_row.priority = priority
                     rule_row.conditions_json = conditions_json
                     rule_row.actions_json = actions_json
-                    rule_row.discovered_at = now
+                    rule_row.inventory_state = "present"
+                    rule_row.last_seen_at = now
+                    rule_row.updated_at = now
                 else:
                     rule_row = ALBRule(
                         listener_id=listener_row.id,
@@ -341,24 +410,75 @@ async def discover_albs(
                         priority=priority,
                         conditions_json=conditions_json,
                         actions_json=actions_json,
+                        inventory_state="present",
+                        last_seen_at=now,
                         discovered_at=now,
+                        updated_at=now,
                     )
                     db_session.add(rule_row)
 
                 await db_session.flush()
                 persisted_rules.append(rule_row)
 
+            # Mark absent rules for this listener if rules call succeeded
+            if not rule_had_permission_gap:
+                stmt_existing_rules = select(ALBRule).where(ALBRule.listener_id == listener_row.id)
+                res_rules = await db_session.execute(stmt_existing_rules)
+                for existing_rule in res_rules.scalars().all():
+                    if existing_rule.arn not in discovered_rule_arns:
+                        existing_rule.inventory_state = "absent"
+                        existing_rule.updated_at = now
+
+        # Mark absent listeners for this ALB if listeners call succeeded
+        if not listener_had_permission_gap:
+            stmt_existing_listeners = select(ALBListener).where(ALBListener.alb_id == alb_row.id)
+            res_listeners = await db_session.execute(stmt_existing_listeners)
+            for existing_listener in res_listeners.scalars().all():
+                if existing_listener.arn not in discovered_listener_arns:
+                    existing_listener.inventory_state = "absent"
+                    existing_listener.updated_at = now
+                    # Also mark child rules absent
+                    stmt_lr = select(ALBRule).where(ALBRule.listener_id == existing_listener.id)
+                    res_lr = await db_session.execute(stmt_lr)
+                    for r in res_lr.scalars().all():
+                        r.inventory_state = "absent"
+                        r.updated_at = now
+
+    # If describe_load_balancers succeeded without permission gaps, mark missing ALBs as absent
+    if not alb_had_permission_gap:
+        stmt_all_albs = select(ALB)
+        res_all_albs = await db_session.execute(stmt_all_albs)
+        for existing_alb in res_all_albs.scalars().all():
+            if existing_alb.arn not in discovered_alb_arns:
+                existing_alb.inventory_state = "absent"
+                existing_alb.updated_at = now
+                # Mark its listeners and rules as absent
+                stmt_l = select(ALBListener).where(ALBListener.alb_id == existing_alb.id)
+                res_l = await db_session.execute(stmt_l)
+                for l in res_l.scalars().all():
+                    l.inventory_state = "absent"
+                    l.updated_at = now
+                    stmt_r = select(ALBRule).where(ALBRule.listener_id == l.id)
+                    res_r = await db_session.execute(stmt_r)
+                    for r in res_r.scalars().all():
+                        r.inventory_state = "absent"
+                        r.updated_at = now
+
     # -------------------------------------------------------------------------
     # 4. Describe and persist Target Groups
     # -------------------------------------------------------------------------
     raw_tgs, tg_gaps = _call_elbv2_paginated(client, "describe_target_groups", "TargetGroups")
     all_permission_gaps.extend(tg_gaps)
+    tg_had_permission_gap = len(tg_gaps) > 0
+
+    discovered_tg_arns = set()
 
     for tg_data in raw_tgs:
         tg_arn = tg_data.get("TargetGroupArn")
         if not tg_arn:
             continue
 
+        discovered_tg_arns.add(tg_arn)
         tg_name = tg_data.get("TargetGroupName", "")
         protocol = tg_data.get("Protocol")
         port = tg_data.get("Port")
@@ -376,7 +496,9 @@ async def discover_albs(
                 TargetGroupArn=tg_arn,
             )
             if is_permission_gap(health_response):
-                all_permission_gaps.append(health_response)
+                all_permission_gaps.append(
+                    _format_elbv2_gap("describe_target_health", health_response, {"TargetGroupArn": tg_arn})
+                )
             elif isinstance(health_response, dict):
                 health_descs = health_response.get("TargetHealthDescriptions", [])
                 for desc in health_descs:
@@ -425,7 +547,9 @@ async def discover_albs(
             tg_row.target_type = target_type
             tg_row.health_check_path = health_check_path
             tg_row.targets_json = targets_json
-            tg_row.discovered_at = now
+            tg_row.inventory_state = "present"
+            tg_row.last_seen_at = now
+            tg_row.updated_at = now
         else:
             tg_row = TargetGroup(
                 arn=tg_arn,
@@ -436,12 +560,24 @@ async def discover_albs(
                 target_type=target_type,
                 health_check_path=health_check_path,
                 targets_json=targets_json,
+                inventory_state="present",
+                last_seen_at=now,
                 discovered_at=now,
+                updated_at=now,
             )
             db_session.add(tg_row)
 
         await db_session.flush()
         persisted_target_groups.append(tg_row)
+
+    # If describe_target_groups succeeded without permission gaps, mark missing TGs as absent
+    if not tg_had_permission_gap:
+        stmt_all_tgs = select(TargetGroup)
+        res_all_tgs = await db_session.execute(stmt_all_tgs)
+        for existing_tg in res_all_tgs.scalars().all():
+            if existing_tg.arn not in discovered_tg_arns:
+                existing_tg.inventory_state = "absent"
+                existing_tg.updated_at = now
 
     await db_session.commit()
 

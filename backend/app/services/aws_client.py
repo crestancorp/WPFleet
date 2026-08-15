@@ -75,6 +75,27 @@ def get_default_boto_config() -> Config:
     )
 
 
+def get_effective_region(workspace_config: Any = None) -> str:
+    """Return the effective AWS region from WorkspaceConfig or fallback to settings.AWS_REGION.
+
+    Args:
+        workspace_config: Optional WorkspaceConfig instance, dict, or region string.
+
+    Returns:
+        str: The effective AWS region to use.
+    """
+    if workspace_config is not None:
+        if isinstance(workspace_config, str) and workspace_config.strip():
+            return workspace_config.strip()
+        aws_region = getattr(workspace_config, "aws_region", None)
+        if aws_region and str(aws_region).strip():
+            return str(aws_region).strip()
+        if isinstance(workspace_config, dict) and workspace_config.get("aws_region"):
+            return str(workspace_config["aws_region"]).strip()
+    settings = get_settings()
+    return settings.AWS_REGION or "us-west-2"
+
+
 def get_boto3_session(region_name: Optional[str] = None) -> boto3.Session:
     """Return a boto3 Session configured with the specified region or the workspace default.
 
@@ -89,6 +110,7 @@ def get_boto3_session(region_name: Optional[str] = None) -> boto3.Session:
 def get_client(
     service_name: str,
     region_name: Optional[str] = None,
+    workspace_region: Optional[str] = None,
     config: Optional[Config] = None,
     session: Optional[boto3.Session] = None,
 ) -> Any:
@@ -97,7 +119,9 @@ def get_client(
     Args:
         service_name: AWS service identifier (e.g. 'ec2', 'ssm', 'elbv2', 'rds', 's3').
         region_name: Optional region override. If provided, must match the configured
-                     workspace region (settings.AWS_REGION), otherwise RegionBoundaryError is raised.
+                     workspace region (workspace_region or settings.AWS_REGION), otherwise RegionBoundaryError is raised.
+        workspace_region: Optional explicit workspace region authority. If provided, takes precedence
+                          over settings.AWS_REGION for region boundary enforcement and target region.
         config: Optional custom botocore Config to merge with default config.
         session: Optional existing boto3.Session. If None, a new session is created.
 
@@ -106,7 +130,7 @@ def get_client(
                              the workspace configured region.
     """
     settings = get_settings()
-    configured_region = settings.AWS_REGION
+    configured_region = workspace_region or settings.AWS_REGION
 
     if region_name is not None and region_name != configured_region:
         raise RegionBoundaryError(

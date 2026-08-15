@@ -1,7 +1,7 @@
 """State machine and transition definitions for WPFleet background jobs and promotions."""
 
 from enum import Enum
-from typing import Dict, List, Set, Union
+from typing import Any, Dict, List, Set, Union
 
 try:
     from app.core.exceptions import StateTransitionError
@@ -22,34 +22,13 @@ class JobType(str, Enum):
 
 
 class PromotionState(str, Enum):
-    """17-state machine per PRD §9.8 and sprint plan specifications."""
+    """17-state machine per PRD §9.8.
 
-    # 17 forward progression states
+    PRD §9.8 is the normative authority for all promotion states.
+    The interface must distinguish exactly these 17 states.
+    """
+
     DRAFT = "draft"
-    VALIDATING = "validating"
-    VALIDATED = "validated"
-    BACKING_UP = "backing_up"
-    BACKED_UP = "backed_up"
-    STAGING = "staging"
-    STAGED = "staged"
-    SYNCING_DB = "syncing_db"
-    DB_SYNCED = "db_synced"
-    SYNCING_FILES = "syncing_files"
-    FILES_SYNCED = "files_synced"
-    TRANSFORMING_CONFIG = "transforming_config"
-    CONFIG_TRANSFORMED = "config_transformed"
-    VERIFYING = "verifying"
-    ACTIVATING = "activating"
-    ACTIVATED = "activated"
-    COMPLETED = "completed"
-
-    # Terminal / error / rollback / cancellation states
-    FAILED = "failed"
-    ROLLING_BACK = "rolling_back"
-    ROLLED_BACK = "rolled_back"
-    CANCELLED = "cancelled"
-
-    # High-level PRD §9.8 lifecycle / UI aliases
     AWAITING_SCAN = "awaiting_scan"
     AWAITING_APPROVAL = "awaiting_approval"
     APPROVED = "approved"
@@ -60,7 +39,12 @@ class PromotionState(str, Enum):
     AWAITING_EXTERNAL_DNS = "awaiting_external_dns"
     OBSERVING_DNS = "observing_dns"
     POST_CUTOVER_VALIDATION = "post_cutover_validation"
+    FAILED = "failed"
     ROLLBACK_REQUIRED = "rollback_required"
+    ROLLING_BACK = "rolling_back"
+    ROLLED_BACK = "rolled_back"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
 
 
 class JobStatus(str, Enum):
@@ -69,7 +53,6 @@ class JobStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
-    SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
     ROLLING_BACK = "rolling_back"
@@ -82,7 +65,6 @@ class StepStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
-    SUCCEEDED = "succeeded"
     FAILED = "failed"
     SKIPPED = "skipped"
     CANCELLED = "cancelled"
@@ -108,275 +90,183 @@ DRY_RUN_SKIPPED_STEPS: Set[str] = {
     "post_cutover_validation",
 }
 
-# Allowed state transition table for promotion workflow
+# Allowed state transition table for promotion workflow per PRD §9.8
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
-    # 1. Draft
+    # 1. Draft (pre-mutation: exit only to scan/approval or cancelled)
     PromotionState.DRAFT.value: {
-        PromotionState.VALIDATING.value,
         PromotionState.AWAITING_SCAN.value,
         PromotionState.AWAITING_APPROVAL.value,
         PromotionState.CANCELLED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
     },
-    # 2. Validating
-    PromotionState.VALIDATING.value: {
-        PromotionState.VALIDATED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 3. Validated
-    PromotionState.VALIDATED.value: {
-        PromotionState.BACKING_UP.value,
-        PromotionState.STAGING.value,
-        PromotionState.APPROVED.value,
-        PromotionState.QUEUED.value,
-        PromotionState.CANCELLED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-    },
-    # 4. Backing up
-    PromotionState.BACKING_UP.value: {
-        PromotionState.BACKED_UP.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 5. Backed up
-    PromotionState.BACKED_UP.value: {
-        PromotionState.STAGING.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 6. Staging
-    PromotionState.STAGING.value: {
-        PromotionState.STAGED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 7. Staged
-    PromotionState.STAGED.value: {
-        PromotionState.SYNCING_DB.value,
-        PromotionState.SYNCING_FILES.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 8. Syncing DB
-    PromotionState.SYNCING_DB.value: {
-        PromotionState.DB_SYNCED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 9. DB Synced
-    PromotionState.DB_SYNCED.value: {
-        PromotionState.SYNCING_FILES.value,
-        PromotionState.TRANSFORMING_CONFIG.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 10. Syncing files
-    PromotionState.SYNCING_FILES.value: {
-        PromotionState.FILES_SYNCED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 11. Files synced
-    PromotionState.FILES_SYNCED.value: {
-        PromotionState.TRANSFORMING_CONFIG.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 12. Transforming config
-    PromotionState.TRANSFORMING_CONFIG.value: {
-        PromotionState.CONFIG_TRANSFORMED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 13. Config transformed
-    PromotionState.CONFIG_TRANSFORMED.value: {
-        PromotionState.VERIFYING.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 14. Verifying (supports dry-run skip directly to COMPLETED)
-    PromotionState.VERIFYING.value: {
-        PromotionState.ACTIVATING.value,
-        PromotionState.COMPLETED.value,  # Dry-run skip
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 15. Activating
-    PromotionState.ACTIVATING.value: {
-        PromotionState.ACTIVATED.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 16. Activated
-    PromotionState.ACTIVATED.value: {
-        PromotionState.COMPLETED.value,
-        PromotionState.POST_CUTOVER_VALIDATION.value,
-        PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.CANCELLED.value,
-    },
-    # 17. Completed (Terminal)
-    PromotionState.COMPLETED.value: set(),
-    # Rollback states
-    PromotionState.ROLLING_BACK.value: {
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.FAILED.value,
-    },
-    # Rolled back (Terminal)
-    PromotionState.ROLLED_BACK.value: set(),
-    # Failed
-    PromotionState.FAILED.value: {
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
-        PromotionState.ROLLBACK_REQUIRED.value,
-    },
-    # Cancelled (Terminal)
-    PromotionState.CANCELLED.value: set(),
-    # Extended PRD §9.8 states
+    # 2. Awaiting scan (pre-mutation)
     PromotionState.AWAITING_SCAN.value: {
         PromotionState.AWAITING_APPROVAL.value,
-        PromotionState.VALIDATING.value,
         PromotionState.FAILED.value,
         PromotionState.CANCELLED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
     },
+    # 3. Awaiting approval (pre-mutation)
     PromotionState.AWAITING_APPROVAL.value: {
         PromotionState.APPROVED.value,
-        PromotionState.CANCELLED.value,
+        PromotionState.AWAITING_SCAN.value,
         PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
+        PromotionState.CANCELLED.value,
     },
+    # 4. Approved (pre-mutation)
     PromotionState.APPROVED.value: {
         PromotionState.QUEUED.value,
         PromotionState.RUNNING.value,
-        PromotionState.VALIDATING.value,
-        PromotionState.CANCELLED.value,
         PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
+        PromotionState.CANCELLED.value,
     },
+    # 5. Queued (pre-mutation)
     PromotionState.QUEUED.value: {
         PromotionState.RUNNING.value,
-        PromotionState.VALIDATING.value,
-        PromotionState.BACKING_UP.value,
-        PromotionState.CANCELLED.value,
         PromotionState.FAILED.value,
-        PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
+        PromotionState.CANCELLED.value,
     },
+    # 6. Running (mutations active)
     PromotionState.RUNNING.value: {
         PromotionState.TARGET_READY.value,
-        PromotionState.VALIDATING.value,
-        PromotionState.BACKING_UP.value,
-        PromotionState.COMPLETED.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 7. Target ready
     PromotionState.TARGET_READY.value: {
         PromotionState.AWAITING_DNS_SUBMISSION.value,
-        PromotionState.ACTIVATING.value,
-        PromotionState.COMPLETED.value,
+        PromotionState.AWAITING_EXTERNAL_DNS.value,
+        PromotionState.OBSERVING_DNS.value,
+        PromotionState.POST_CUTOVER_VALIDATION.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 8. Awaiting DNS submission
     PromotionState.AWAITING_DNS_SUBMISSION.value: {
         PromotionState.AWAITING_EXTERNAL_DNS.value,
         PromotionState.OBSERVING_DNS.value,
         PromotionState.POST_CUTOVER_VALIDATION.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 9. Awaiting external DNS
     PromotionState.AWAITING_EXTERNAL_DNS.value: {
         PromotionState.OBSERVING_DNS.value,
         PromotionState.POST_CUTOVER_VALIDATION.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 10. Observing DNS
     PromotionState.OBSERVING_DNS.value: {
         PromotionState.POST_CUTOVER_VALIDATION.value,
-        PromotionState.COMPLETED.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 11. Post-cutover validation (sole entry point to completed)
     PromotionState.POST_CUTOVER_VALIDATION.value: {
         PromotionState.COMPLETED.value,
         PromotionState.FAILED.value,
+        PromotionState.ROLLBACK_REQUIRED.value,
         PromotionState.ROLLING_BACK.value,
-        PromotionState.ROLLED_BACK.value,
         PromotionState.CANCELLED.value,
     },
+    # 12. Failed
+    PromotionState.FAILED.value: {
+        PromotionState.ROLLBACK_REQUIRED.value,
+        PromotionState.ROLLING_BACK.value,
+    },
+    # 13. Rollback required
     PromotionState.ROLLBACK_REQUIRED.value: {
         PromotionState.ROLLING_BACK.value,
+        PromotionState.FAILED.value,
+        PromotionState.CANCELLED.value,
+    },
+    # 14. Rolling back (sole entry point to rolled_back)
+    PromotionState.ROLLING_BACK.value: {
         PromotionState.ROLLED_BACK.value,
         PromotionState.FAILED.value,
     },
+    # 15. Rolled back (Terminal)
+    PromotionState.ROLLED_BACK.value: set(),
+    # 16. Completed (Terminal)
+    PromotionState.COMPLETED.value: set(),
+    # 17. Cancelled (Terminal)
+    PromotionState.CANCELLED.value: set(),
 }
 
-# Active states: all defined non-terminal states
+# Allowed state transition table for background jobs (JobStatus)
+JOB_ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
+    JobStatus.PENDING.value: {
+        JobStatus.RUNNING.value,
+        JobStatus.CANCELLED.value,
+        JobStatus.FAILED.value,
+    },
+    JobStatus.RUNNING.value: {
+        JobStatus.COMPLETED.value,
+        JobStatus.FAILED.value,
+        JobStatus.CANCELLED.value,
+        JobStatus.ROLLING_BACK.value,
+    },
+    JobStatus.ROLLING_BACK.value: {
+        JobStatus.ROLLED_BACK.value,
+        JobStatus.FAILED.value,
+    },
+    JobStatus.COMPLETED.value: set(),
+    JobStatus.FAILED.value: set(),
+    JobStatus.CANCELLED.value: set(),
+    JobStatus.ROLLED_BACK.value: set(),
+}
+
+# Step state transitions
+STEP_ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
+    StepStatus.PENDING.value: {
+        StepStatus.RUNNING.value,
+        StepStatus.COMPLETED.value,
+        StepStatus.FAILED.value,
+        StepStatus.SKIPPED.value,
+        StepStatus.CANCELLED.value,
+    },
+    StepStatus.RUNNING.value: {
+        StepStatus.COMPLETED.value,
+        StepStatus.FAILED.value,
+        StepStatus.SKIPPED.value,
+        StepStatus.CANCELLED.value,
+    },
+    StepStatus.COMPLETED.value: set(),
+    StepStatus.FAILED.value: set(),
+    StepStatus.SKIPPED.value: set(),
+    StepStatus.CANCELLED.value: set(),
+}
+
+# Active states: all defined non-terminal promotion states
 ACTIVE_STATES: Set[str] = {
     s for s in ALLOWED_TRANSITIONS.keys() if s not in TERMINAL_STATES
 }
 
 
-def _to_state_str(state: Union[str, PromotionState]) -> str:
-    """Normalize a state string or PromotionState enum to string representation."""
-    if isinstance(state, PromotionState):
-        return state.value
+def _to_state_str(state: Union[str, PromotionState, JobStatus, StepStatus, Any]) -> str:
+    """Normalize a state string or Enum to string representation."""
+    if hasattr(state, "value"):
+        return str(state.value)
     return str(state)
 
 
 def validate_transition(
-    current_state: Union[str, PromotionState],
-    next_state: Union[str, PromotionState],
+    current_state: Union[str, PromotionState, JobStatus],
+    next_state: Union[str, PromotionState, JobStatus],
 ) -> bool:
-    """Validate whether transitioning from current_state to next_state is permitted.
+    """Validate whether transitioning from current_state to next_state is permitted in promotion state machine.
 
     Args:
-        current_state: Current state of the promotion / job.
+        current_state: Current state of the promotion.
         next_state: Target next state.
 
     Returns:
@@ -399,11 +289,71 @@ def validate_transition(
     return True
 
 
+def validate_job_transition(
+    current_state: Union[str, JobStatus],
+    next_state: Union[str, JobStatus],
+) -> bool:
+    """Validate whether transitioning a background job from current_state to next_state is permitted.
+
+    Args:
+        current_state: Current job status.
+        next_state: Target next job status.
+
+    Returns:
+        True if the transition is allowed.
+
+    Raises:
+        StateTransitionError: If the job transition is invalid or unknown.
+    """
+    curr = _to_state_str(current_state)
+    nxt = _to_state_str(next_state)
+
+    if curr not in JOB_ALLOWED_TRANSITIONS:
+        raise StateTransitionError(f"Unknown current state: '{curr}'")
+
+    allowed = JOB_ALLOWED_TRANSITIONS[curr]
+    if nxt not in allowed:
+        raise StateTransitionError(
+            f"Invalid state transition from '{curr}' to '{nxt}'. Allowed transitions: {sorted(list(allowed))}"
+        )
+    return True
+
+
+def validate_step_transition(
+    current_state: Union[str, StepStatus],
+    next_state: Union[str, StepStatus],
+) -> bool:
+    """Validate whether transitioning a job step from current_state to next_state is permitted.
+
+    Args:
+        current_state: Current step status.
+        next_state: Target next step status.
+
+    Returns:
+        True if the transition is allowed.
+
+    Raises:
+        StateTransitionError: If the step transition is invalid or unknown.
+    """
+    curr = _to_state_str(current_state)
+    nxt = _to_state_str(next_state)
+
+    if curr not in STEP_ALLOWED_TRANSITIONS:
+        raise StateTransitionError(f"Unknown current step state: '{curr}'")
+
+    allowed = STEP_ALLOWED_TRANSITIONS[curr]
+    if nxt not in allowed:
+        raise StateTransitionError(
+            f"Invalid step state transition from '{curr}' to '{nxt}'. Allowed transitions: {sorted(list(allowed))}"
+        )
+    return True
+
+
 def can_transition(
     current_state: Union[str, PromotionState],
     next_state: Union[str, PromotionState],
 ) -> bool:
-    """Check if a transition is valid without raising an exception.
+    """Check if a promotion transition is valid without raising an exception.
 
     Args:
         current_state: Current state.
@@ -414,6 +364,25 @@ def can_transition(
     """
     try:
         return validate_transition(current_state, next_state)
+    except StateTransitionError:
+        return False
+
+
+def can_job_transition(
+    current_state: Union[str, JobStatus],
+    next_state: Union[str, JobStatus],
+) -> bool:
+    """Check if a job status transition is valid without raising an exception.
+
+    Args:
+        current_state: Current job state.
+        next_state: Target next job state.
+
+    Returns:
+        True if transition is allowed, False otherwise.
+    """
+    try:
+        return validate_job_transition(current_state, next_state)
     except StateTransitionError:
         return False
 
@@ -436,6 +405,24 @@ def get_allowed_transitions(current_state: Union[str, PromotionState]) -> List[s
     return sorted(list(ALLOWED_TRANSITIONS[curr]))
 
 
+def get_allowed_job_transitions(current_state: Union[str, JobStatus]) -> List[str]:
+    """Retrieve all allowed next states from current_state for background jobs.
+
+    Args:
+        current_state: Current job state.
+
+    Returns:
+        Sorted list of valid next job state names.
+
+    Raises:
+        StateTransitionError: If current_state is unknown.
+    """
+    curr = _to_state_str(current_state)
+    if curr not in JOB_ALLOWED_TRANSITIONS:
+        raise StateTransitionError(f"Unknown job state: '{curr}'")
+    return sorted(list(JOB_ALLOWED_TRANSITIONS[curr]))
+
+
 def is_active_state(state: Union[str, PromotionState]) -> bool:
     """Check if a state is currently active (i.e. non-terminal)."""
     curr = _to_state_str(state)
@@ -455,6 +442,8 @@ def is_dry_run_skippable_step(step_name: str) -> bool:
 
 def get_promotion_steps(is_dry_run: bool = False) -> List[str]:
     """Get the standard ordered execution step names for promotion.
+
+    These 17 execution steps execute within the RUNNING state per PRD §9.8.
 
     Args:
         is_dry_run: If True, skips live activation and cutover steps.

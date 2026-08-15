@@ -12,100 +12,16 @@ from app.config import get_settings
 from app.core.exceptions import AWSClientError, AWSPermissionError
 from app.models.instance import EC2Instance
 from app.services.aws_client import get_client, is_permission_gap, safe_aws_call
+from app.services.role_heuristic import (
+    DEV_KEYWORDS,
+    NON_PROD_COMPOUNDS,
+    PROD_KEYWORDS,
+    STANDARD_TAG_KEYS,
+    classify_intended_role,
+    parse_tags_dict,
+)
 
 logger = logging.getLogger(__name__)
-
-# Keywords for role heuristics
-PROD_KEYWORDS: set[str] = {"prod", "production", "prd", "live", "master"}
-DEV_KEYWORDS: set[str] = {
-    "dev",
-    "development",
-    "developer",
-    "staging",
-    "stg",
-    "stage",
-    "test",
-    "testing",
-    "uat",
-    "qa",
-    "sandbox",
-    "demo",
-}
-NON_PROD_COMPOUNDS: set[str] = {"non-prod", "nonprod", "not-prod", "pre-prod", "preprod"}
-
-
-STANDARD_TAG_KEYS: set[str] = {
-    "environment",
-    "env",
-    "stage",
-    "role",
-    "tier",
-    "type",
-    "name",
-    "app",
-    "application",
-    "service",
-    "stack",
-    "cluster",
-}
-
-
-def parse_tags_dict(tags: Any) -> dict[str, str]:
-    """Convert AWS tag list or existing dictionary to a standard string dictionary."""
-    if not tags:
-        return {}
-    if isinstance(tags, dict):
-        return {str(k): str(v) for k, v in tags.items() if v is not None}
-    if isinstance(tags, (list, tuple, set)):
-        result = {}
-        for item in tags:
-            if isinstance(item, dict) and "Key" in item and "Value" in item:
-                result[str(item["Key"])] = str(item["Value"])
-        return result
-    return {}
-
-
-def classify_intended_role(tags: Any) -> str:
-    """Heuristic to detect intended role ('prod', 'dev', or 'unknown') from tags.
-
-    Parses tag keys and values (e.g. Environment, Role, Name, Stage, Tier, etc.).
-    Returns 'prod' if production signals are exclusively detected,
-    'dev' if development signals are exclusively detected,
-    or 'unknown' if tags are ambiguous, missing, or contradictory.
-    """
-    tag_dict = parse_tags_dict(tags)
-    if not tag_dict:
-        return "unknown"
-
-    has_prod = False
-    has_dev = False
-
-    for k, v in tag_dict.items():
-        k_lower = k.lower().strip()
-        v_lower = v.lower().strip()
-
-        # Check for explicit compound non-prod indicators in value or key
-        if any(non_prod in v_lower or non_prod in k_lower for non_prod in NON_PROD_COMPOUNDS):
-            has_dev = True
-            continue
-
-        # Extract tokens from value and key
-        v_tokens = set(re.findall(r"[a-z0-9]+", v_lower))
-        k_tokens = set(re.findall(r"[a-z0-9]+", k_lower)) - STANDARD_TAG_KEYS
-
-        # Check for prod keywords in value or non-standard key
-        if (v_tokens & PROD_KEYWORDS) or (k_tokens & PROD_KEYWORDS):
-            has_prod = True
-
-        # Check for dev keywords in value or non-standard key
-        if (v_tokens & DEV_KEYWORDS) or (k_tokens & DEV_KEYWORDS):
-            has_dev = True
-
-    if has_prod and not has_dev:
-        return "prod"
-    if has_dev and not has_prod:
-        return "dev"
-    return "unknown"
 
 
 def _parse_datetime(dt_val: Any) -> Optional[datetime]:

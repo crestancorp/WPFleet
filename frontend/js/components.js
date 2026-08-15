@@ -39,13 +39,13 @@
 
       let badgeClass = 'badge-neutral';
 
-      if (['online', 'confirmed', 'healthy', 'passed', 'completed', 'succeeded', 'active', 'approved', 'true', 'hardened', 'high'].includes(raw)) {
+      if (['online', 'confirmed', 'healthy', 'passed', 'completed', 'succeeded', 'active', 'approved', 'true', 'hardened', 'high', 'present'].includes(raw)) {
         badgeClass = 'badge-success';
       } else if (['pending', 'proposed', 'warning', 'draft', 'running', 'queued', 'rolling_back', 'target_ready', 'observing_dns', 'awaiting_approval', 'awaiting_scan', 'medium', 'mixed'].includes(raw)) {
         badgeClass = 'badge-warning';
       } else if (['offline', 'unhealthy', 'failed', 'error', 'critical', 'cancelled', 'false', 'legacy', 'terminated', 'rollback_required', 'low'].includes(raw)) {
         badgeClass = 'badge-danger';
-      } else if (['info', 'not_managed', 'unknown', 'stale', 'skipped', 'none'].includes(raw)) {
+      } else if (['info', 'not_managed', 'unknown', 'stale', 'skipped', 'none', 'absent'].includes(raw)) {
         badgeClass = 'badge-neutral';
       }
 

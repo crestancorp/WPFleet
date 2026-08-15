@@ -1,6 +1,8 @@
 """Job and JobStep models for background task execution."""
 
 from datetime import datetime, timezone
+import json
+from typing import Any, Dict, List, Optional
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,6 +32,7 @@ class Job(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    permission_gaps_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Relationships
     steps: Mapped[list["JobStep"]] = relationship(
@@ -38,6 +41,18 @@ class Job(Base):
         cascade="all, delete-orphan",
         order_by="JobStep.step_order",
     )
+
+    @property
+    def permission_gaps(self) -> list[dict[str, Any]]:
+        """Return parsed permission gaps list from permission_gaps_json."""
+        if not self.permission_gaps_json:
+            return []
+        try:
+            val = json.loads(self.permission_gaps_json)
+            return val if isinstance(val, list) else []
+        except Exception:
+            return []
+
 
 
 class JobStep(Base):

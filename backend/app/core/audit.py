@@ -20,6 +20,35 @@ except ImportError:
     from backend.app.models.audit import AuditEntry
 
 
+def client_ip_from_request(request: Any) -> Optional[str]:
+    """Resolve the originating client IP for an audit entry.
+
+    WPFleet runs behind the production ALB (technical_decisions.md §2), so
+    ``request.client.host`` is the load balancer rather than the operator. When
+    ``X-Forwarded-For`` is present its first entry is the original client.
+
+    Args:
+        request: A Starlette/FastAPI Request (typed loosely to keep this module
+            free of a web-framework import).
+
+    Returns:
+        The client IP string, or None if it cannot be determined.
+    """
+    if request is None:
+        return None
+
+    headers = getattr(request, "headers", None)
+    if headers is not None:
+        forwarded = headers.get("x-forwarded-for")
+        if forwarded:
+            first = forwarded.split(",")[0].strip()
+            if first:
+                return first
+
+    client = getattr(request, "client", None)
+    return getattr(client, "host", None) if client is not None else None
+
+
 def _normalize_datetime(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize datetime to UTC for consistent database comparisons."""
     if dt is None:
@@ -28,6 +57,18 @@ def _normalize_datetime(dt: Optional[datetime]) -> Optional[datetime]:
         # Convert to UTC
         return dt.astimezone(timezone.utc)
     return dt
+
+
+def _as_utc_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Format datetime as UTC ISO-8601 string with explicit timezone offset."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat()
+
 
 
 async def log_audit(
@@ -167,11 +208,7 @@ async def export_audit_logs(
                 except Exception:
                     parsed_details = entry.details_json
 
-            ts_str = (
-                entry.timestamp.isoformat()
-                if entry.timestamp is not None
-                else None
-            )
+            ts_str = _as_utc_iso(entry.timestamp)
             records.append({
                 "id": entry.id,
                 "timestamp": ts_str,
@@ -201,11 +238,7 @@ async def export_audit_logs(
     writer.writerow(headers)
 
     for entry in entries:
-        ts_str = (
-            entry.timestamp.isoformat()
-            if entry.timestamp is not None
-            else ""
-        )
+        ts_str = _as_utc_iso(entry.timestamp) or ""
         writer.writerow([
             entry.id,
             ts_str,

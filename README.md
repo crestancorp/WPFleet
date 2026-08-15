@@ -45,7 +45,26 @@ pip install -r backend/requirements.txt
 cp .env.example .env
 ```
 
-### 3. Run FastAPI Application
+### 3. First Run (Bootstrap User)
+Before logging in, create the initial administrator user account using the bootstrap script:
+```bash
+python scripts/create_user.py --username admin --password "YourStrongPassword123!"
+```
+If `--password` is omitted, you will be prompted securely without echoing to shell history:
+```bash
+python scripts/create_user.py --username admin
+```
+
+Options:
+- `--username`: Account username (required).
+- `--password`: Account password (minimum 12 characters; securely prompted if omitted).
+- `--role`: User role (`admin` or `operator`, default: `admin`).
+- `--database-url`: Database connection URL (default from `DATABASE_URL` setting).
+- `--force`: Bypass the 12-character minimum password length guard.
+- `--update-password`: Update the password of an existing user.
+- `--unlock`: Unlock a locked user account (e.g., `python scripts/create_user.py --unlock <username>`).
+
+### 4. Run FastAPI Application
 ```bash
 cd backend
 uvicorn app.main:app --reload --port 8000
@@ -53,8 +72,9 @@ uvicorn app.main:app --reload --port 8000
 
 Access API health at: `http://localhost:8000/api/health`
 
-### 4. Run Tests
+### 5. Run Tests
 ```bash
 cd backend
 pytest tests/ -v
 ```
+

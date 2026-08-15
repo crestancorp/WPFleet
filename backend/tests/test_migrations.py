@@ -19,6 +19,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 import pytest
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -104,14 +105,18 @@ def test_alembic_upgrade_head_creates_all_tables(alembic_cfg, temp_db_path):
     for expected in EXPECTED_TABLES:
         assert expected in tables, f"Expected table '{expected}' was not created by migration"
 
-    # Check current revision in alembic_version is '0001_initial'
+    # The stamped revision must be whatever the script directory considers head.
+    # Deriving it rather than hardcoding keeps this test from breaking on every
+    # new migration, which is not the property it exists to protect.
+    expected_head = ScriptDirectory.from_config(alembic_cfg).get_current_head()
+
     conn = sqlite3.connect(temp_db_path)
     cursor = conn.cursor()
     cursor.execute("SELECT version_num FROM alembic_version;")
     version_row = cursor.fetchone()
     conn.close()
     assert version_row is not None
-    assert version_row[0] == "0001_initial"
+    assert version_row[0] == expected_head
 
 
 def test_alembic_downgrade_base_removes_all_tables(alembic_cfg, temp_db_path):
@@ -273,3 +278,37 @@ def test_zero_schema_drift_with_base_metadata(alembic_cfg, temp_db_path):
     sync_engine.dispose()
     # diff should be empty (no table additions, column removals, type mismatches)
     assert diff == [], f"Detected schema drift between Base.metadata and migrations: {diff}"
+
+
+def test_alembic_upgrade_migrates_succeeded_status_to_completed(alembic_cfg, temp_db_path):
+    """Verify revision 0002 updates legacy 'succeeded' job and step status to 'completed'."""
+    # Upgrade to 0001_initial first
+    command.upgrade(alembic_cfg, "0001_initial")
+
+    conn = sqlite3.connect(temp_db_path)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO jobs (id, job_type, status, initiated_by, created_at) "
+        "VALUES (1, 'discovery', 'succeeded', 'system', '2026-08-15 00:00:00');"
+    )
+    cursor.execute(
+        "INSERT INTO job_steps (id, job_id, step_name, step_order, status) "
+        "VALUES (1, 1, 'enumerate_ec2', 1, 'succeeded');"
+    )
+    conn.commit()
+    conn.close()
+
+    # Now upgrade to head (0002)
+    command.upgrade(alembic_cfg, "head")
+
+    conn = sqlite3.connect(temp_db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT status FROM jobs WHERE id = 1;")
+    job_status = cursor.fetchone()[0]
+    cursor.execute("SELECT status FROM job_steps WHERE id = 1;")
+    step_status = cursor.fetchone()[0]
+    conn.close()
+
+    assert job_status == "completed"
+    assert step_status == "completed"
+

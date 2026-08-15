@@ -4,7 +4,9 @@ Provides endpoints to read and update workspace settings (AWS account ID, region
 ALB ARNs, and backup S3 bucket) and to check connectivity against AWS APIs.
 """
 
+import asyncio
 from datetime import datetime, timezone
+import functools
 import re
 from typing import Any, Dict, List, Optional
 
@@ -14,13 +16,51 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 try:
-    from app.config import get_settings
-    from app.database import get_db
-    from app.models.workspace import WorkspaceConfig
+    from botocore.exceptions import BotoCoreError, ClientError
 except ImportError:
+    class BotoCoreError(Exception):
+        pass
+    class ClientError(Exception):
+        pass
+
+try:
+    from app.api.auth import get_current_user
+    from app.config import get_settings
+    from app.core.exceptions import (
+        AWSClientError,
+        AWSPermissionError,
+        RegionBoundaryError,
+    )
+    from app.database import get_db
+    from app.models.user import User
+    from app.models.workspace import WorkspaceConfig
+    from app.services import aws_client
+    from app.services.aws_client import get_client, get_effective_region
+except ImportError:
+    from backend.app.api.auth import get_current_user
     from backend.app.config import get_settings
+    from backend.app.core.exceptions import (
+        AWSClientError,
+        AWSPermissionError,
+        RegionBoundaryError,
+    )
     from backend.app.database import get_db
+    from backend.app.models.user import User
     from backend.app.models.workspace import WorkspaceConfig
+    from backend.app.services import aws_client
+    from backend.app.services.aws_client import get_client, get_effective_region
+
+# Alias AWSError for compatibility if referenced
+AWSError = AWSClientError
+
+AWS_BOTO_EXCEPTIONS = (
+    ClientError,
+    BotoCoreError,
+    AWSError,
+    AWSClientError,
+    AWSPermissionError,
+    RegionBoundaryError,
+)
 
 
 # Standard AWS region format regex pattern (e.g. us-west-2, us-east-1, eu-central-1, ap-southeast-1)
@@ -94,8 +134,17 @@ class ConnectivityStatusResponse(BaseModel):
 # ==============================================================================
 
 
-def check_aws_connectivity(region: str) -> ConnectivityStatusResponse:
-    """Perform real or stubbed AWS connectivity checks across STS, EC2, SSM, ELBv2, RDS, and S3."""
+async def check_aws_connectivity(
+    region: Optional[str] = None,
+    config: Optional[Any] = None,
+) -> ConnectivityStatusResponse:
+    """Perform AWS connectivity checks across STS, EC2, SSM, ELBv2, RDS, and S3.
+
+    Routes client creation through app.services.aws_client.get_client, obtaining
+    effective region from get_effective_region(config). Runs synchronous boto3
+    network calls in the default executor so the event loop is never blocked.
+    Narrows exception handling to AWS/BotoCore errors so programming bugs propagate.
+    """
     errors: List[str] = []
     aws_credentials_valid = False
     ec2_access = False
@@ -105,83 +154,74 @@ def check_aws_connectivity(region: str) -> ConnectivityStatusResponse:
     s3_access = False
     account_id: Optional[str] = None
 
-    try:
-        import boto3
-        from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
-    except ImportError:
-        return ConnectivityStatusResponse(
-            aws_credentials_valid=False,
-            region=region,
-            ec2_access=False,
-            ssm_access=False,
-            elb_access=False,
-            rds_access=False,
-            s3_access=False,
-            errors=["boto3 library is not installed"],
-            connected=False,
-            message="boto3 library is not installed",
-        )
+    target_source = config if config is not None else region
+    effective_region = aws_client.get_effective_region(target_source)
 
-    try:
-        session = boto3.Session(region_name=region)
+    loop = asyncio.get_running_loop()
 
-        # Check STS / credentials validity
-        try:
-            sts = session.client("sts", region_name=region)
-            caller_identity = sts.get_caller_identity()
-            aws_credentials_valid = True
+    # 1. Check STS / credentials validity
+    try:
+        sts = aws_client.get_client("sts", workspace_region=effective_region)
+        caller_identity = await loop.run_in_executor(None, sts.get_caller_identity)
+        aws_credentials_valid = True
+        if isinstance(caller_identity, dict):
             account_id = caller_identity.get("Account")
-        except (NoCredentialsError, ClientError, BotoCoreError, Exception) as e:
-            aws_credentials_valid = False
-            errors.append(f"STS: {e}")
+    except AWS_BOTO_EXCEPTIONS as e:
+        aws_credentials_valid = False
+        errors.append(f"STS: {e}")
 
-        # Check EC2
-        try:
-            ec2 = session.client("ec2", region_name=region)
-            ec2.describe_instances(MaxResults=5)
-            ec2_access = True
-        except (ClientError, BotoCoreError, Exception) as e:
-            ec2_access = False
-            errors.append(f"EC2: {e}")
+    # 2. Check EC2
+    try:
+        ec2 = aws_client.get_client("ec2", workspace_region=effective_region)
+        await loop.run_in_executor(
+            None, functools.partial(ec2.describe_instances, MaxResults=5)
+        )
+        ec2_access = True
+    except AWS_BOTO_EXCEPTIONS as e:
+        ec2_access = False
+        errors.append(f"EC2: {e}")
 
-        # Check SSM
-        try:
-            ssm = session.client("ssm", region_name=region)
-            ssm.describe_instance_information(MaxResults=5)
-            ssm_access = True
-        except (ClientError, BotoCoreError, Exception) as e:
-            ssm_access = False
-            errors.append(f"SSM: {e}")
+    # 3. Check SSM
+    try:
+        ssm = aws_client.get_client("ssm", workspace_region=effective_region)
+        await loop.run_in_executor(
+            None, functools.partial(ssm.describe_instance_information, MaxResults=5)
+        )
+        ssm_access = True
+    except AWS_BOTO_EXCEPTIONS as e:
+        ssm_access = False
+        errors.append(f"SSM: {e}")
 
-        # Check ELBv2
-        try:
-            elbv2 = session.client("elbv2", region_name=region)
-            elbv2.describe_load_balancers(PageSize=5)
-            elb_access = True
-        except (ClientError, BotoCoreError, Exception) as e:
-            elb_access = False
-            errors.append(f"ELB: {e}")
+    # 4. Check ELBv2
+    try:
+        elbv2 = aws_client.get_client("elbv2", workspace_region=effective_region)
+        await loop.run_in_executor(
+            None, functools.partial(elbv2.describe_load_balancers, PageSize=5)
+        )
+        elb_access = True
+    except AWS_BOTO_EXCEPTIONS as e:
+        elb_access = False
+        errors.append(f"ELB: {e}")
 
-        # Check RDS
-        try:
-            rds = session.client("rds", region_name=region)
-            rds.describe_db_instances(MaxRecords=20)
-            rds_access = True
-        except (ClientError, BotoCoreError, Exception) as e:
-            rds_access = False
-            errors.append(f"RDS: {e}")
+    # 5. Check RDS
+    try:
+        rds = aws_client.get_client("rds", workspace_region=effective_region)
+        await loop.run_in_executor(
+            None, functools.partial(rds.describe_db_instances, MaxRecords=20)
+        )
+        rds_access = True
+    except AWS_BOTO_EXCEPTIONS as e:
+        rds_access = False
+        errors.append(f"RDS: {e}")
 
-        # Check S3
-        try:
-            s3 = session.client("s3", region_name=region)
-            s3.list_buckets()
-            s3_access = True
-        except (ClientError, BotoCoreError, Exception) as e:
-            s3_access = False
-            errors.append(f"S3: {e}")
-
-    except Exception as e:
-        errors.append(f"Session initialization error: {e}")
+    # 6. Check S3
+    try:
+        s3 = aws_client.get_client("s3", workspace_region=effective_region)
+        await loop.run_in_executor(None, s3.list_buckets)
+        s3_access = True
+    except AWS_BOTO_EXCEPTIONS as e:
+        s3_access = False
+        errors.append(f"S3: {e}")
 
     connected = aws_credentials_valid and (
         ec2_access or ssm_access or elb_access or rds_access or s3_access
@@ -189,7 +229,7 @@ def check_aws_connectivity(region: str) -> ConnectivityStatusResponse:
 
     return ConnectivityStatusResponse(
         aws_credentials_valid=aws_credentials_valid,
-        region=region,
+        region=effective_region,
         ec2_access=ec2_access,
         ssm_access=ssm_access,
         elb_access=elb_access,
@@ -237,6 +277,7 @@ async def get_workspace_config(
 @router.put("", response_model=WorkspaceConfigRead)
 async def update_workspace_config(
     update_data: WorkspaceConfigUpdate,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceConfigRead:
     """Update workspace configuration settings, validating region and marking is_configured=True."""
@@ -282,11 +323,4 @@ async def get_workspace_connectivity(
     result = await db.execute(stmt)
     config = result.scalar_one_or_none()
 
-    settings = get_settings()
-    region = (
-        (config.aws_region if config and config.aws_region else None)
-        or settings.AWS_REGION
-        or "us-west-2"
-    )
-
-    return check_aws_connectivity(region=region)
+    return await check_aws_connectivity(config=config)

@@ -15,6 +15,7 @@ from app.services.aws_client import (
     get_boto3_session,
     get_client,
     get_default_boto_config,
+    get_effective_region,
     is_permission_error_code,
     is_permission_gap,
     safe_aws_call,
@@ -100,6 +101,53 @@ def test_client_respects_custom_configured_region(monkeypatch):
         get_client("s3", region_name="us-west-2")
 
     get_settings.cache_clear()
+
+
+def test_get_effective_region_resolution():
+    """Verify get_effective_region correctly resolves from config object, dict, string, or fallback."""
+    get_settings.cache_clear()
+    default_region = get_settings().AWS_REGION
+
+    # 1. WorkspaceConfig mock object
+    class DummyConfig:
+        aws_region = "eu-central-1"
+
+    assert get_effective_region(DummyConfig()) == "eu-central-1"
+
+    # 2. Dict with aws_region
+    assert get_effective_region({"aws_region": "ap-southeast-1"}) == "ap-southeast-1"
+
+    # 3. Explicit region string
+    assert get_effective_region("us-east-1") == "us-east-1"
+
+    # 4. None / empty falls back to settings
+    assert get_effective_region(None) == default_region
+
+    class EmptyConfig:
+        aws_region = None
+
+    assert get_effective_region(EmptyConfig()) == default_region
+    assert get_effective_region({}) == default_region
+
+
+def test_client_workspace_region_overrides_env_default():
+    """Verify workspace_region overrides env AWS_REGION as the single authority."""
+    get_settings.cache_clear()
+    assert get_settings().AWS_REGION == "us-west-2"
+
+    # Setting workspace_region to us-east-1 creates client for us-east-1 without region_name
+    client = get_client("ec2", workspace_region="us-east-1")
+    assert client.meta.region_name == "us-east-1"
+
+    # Matching region_name and workspace_region succeeds
+    client2 = get_client("ec2", region_name="us-east-1", workspace_region="us-east-1")
+    assert client2.meta.region_name == "us-east-1"
+
+    # Passing env region (us-west-2) when workspace is us-east-1 raises boundary error
+    with pytest.raises(RegionBoundaryError) as exc_info:
+        get_client("ec2", region_name="us-west-2", workspace_region="us-east-1")
+    assert "us-west-2" in str(exc_info.value)
+    assert "us-east-1" in str(exc_info.value)
 
 
 def test_client_default_config_timeouts_and_retries():

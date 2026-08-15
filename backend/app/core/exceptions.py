@@ -71,3 +71,22 @@ class SSMTimeoutError(SSMError, TimeoutError):
     """Raised when an SSM command execution or polling exceeds the timeout limit."""
 
     pass
+
+
+class ScriptRegistryError(WPFleetError):
+    """Base exception for script registry errors."""
+
+    pass
+
+
+class ScriptNotFoundError(ScriptRegistryError, KeyError):
+    """Raised when a requested script_id is not in the registry."""
+
+    pass
+
+
+class ScriptValidationError(ScriptRegistryError, ValueError):
+    """Raised when script parameter validation or formatting fails."""
+
+    pass
+
