@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — EC2 Instances</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .gap-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
+    .job-strip {
+      display: flex; align-items: center; gap: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--status-info-border);
+      border-left: 4px solid var(--status-info-dot);
+      border-radius: var(--radius-md);
+      background: var(--status-info-bg);
+      color: var(--status-info-text);
+      font-size: 13px;
+    }
+    .job-strip code { color: inherit; }
+
+    /* Grey out any row carrying an `absent` badge. WF.table has no per-row
+       class hook, and assets/components.js is read-only for the screen
+       tasks, so this selects on the badge the component already emits.
+       FOLLOW-UP for Sprints 4-8: give WF.table a rowClass option. */
+    .wf-table tbody tr:has([data-status="absent"]) td { opacity: 0.55; }
+  </style>
+</head>
+<body data-screen="instances">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // 5 instances (technical_decisions.md §6) plus one that AWS no longer
+    // returns. The absent row is retained deliberately — see the annotation.
+    const DATA = {
+      queued_job: {
+        id: 'JOB-3392',
+        type: 'discovery.infrastructure',
+        status: 'pending',
+        created: '2026-08-15T14:31:52+00:00',
+        note: 'POST /api/discovery/infrastructure returned 202 Accepted. The runner has not picked it up yet.',
+      },
+
+      permission_gaps: [
+        { service: 'elasticloadbalancing', action: 'DescribeListenerCertificates', error_code: 'AccessDenied' },
+        { service: 'route53', action: 'ListResourceRecordSets', error_code: 'AccessDenied' },
+      ],
+
+      iam_policy: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Statement": [{',
+        '    "Sid": "WPFleetDiscoveryGaps",',
+        '    "Effect": "Allow",',
+        '    "Action": [',
+        '      "elasticloadbalancing:DescribeListenerCertificates",',
+        '      "route53:ListResourceRecordSets"',
+        '    ],',
+        '    "Resource": "*"',
+        '  }]',
+        '}',
+      ].join('\n'),
+
+      instances: [
+        { id: 'i-0a3f8c21d9b7e4c5', name: 'wp-prod-shared-01', state: 'running', ssm: 'online',
+          role: 'prod', placement: 'shared', confirmed: true, sites: 50,
+          last_seen: '2026-08-15T14:28:03+00:00', inventory_state: 'present' },
+        { id: 'i-0b7e2d54a1c93f60', name: 'wp-dev-shared-01', state: 'running', ssm: 'online',
+          role: 'dev', placement: 'shared', confirmed: true, sites: 6,
+          last_seen: '2026-08-15T14:28:03+00:00', inventory_state: 'present' },
+        { id: 'i-04c19a7be6d2508f', name: 'wp-dev-shared-02', state: 'running', ssm: 'offline',
+          role: 'dev', placement: 'shared', confirmed: true, sites: 7,
+          last_seen: '2026-08-15T14:28:03+00:00', inventory_state: 'present' },
+        { id: 'i-09fd3b8e5c71a204', name: 'wp-prod-dedicated-a', state: 'running', ssm: 'online',
+          role: 'prod', placement: 'dedicated', confirmed: true, sites: 1,
+          last_seen: '2026-08-15T14:28:03+00:00', inventory_state: 'present' },
+        { id: 'i-02e64c9f18d3b5a7', name: 'app-legacy-02', state: 'running', ssm: 'online',
+          role: 'unknown', placement: 'shared', confirmed: false, sites: 1,
+          last_seen: '2026-08-15T14:28:03+00:00', inventory_state: 'present' },
+        { id: 'i-07b1e83c26fa049d', name: 'wp-prod-dedicated-b', state: 'terminated', ssm: 'absent',
+          role: 'prod', placement: 'dedicated', confirmed: true, sites: 1,
+          last_seen: '2026-08-09T02:11:47+00:00', inventory_state: 'absent' },
+      ],
+    };
+
+    let filters = { role: 'all', ssm: 'all', confirmed: 'all' };
+    let modalRow = DATA.instances[4];
+
+    function visibleRows() {
+      return DATA.instances.filter(function (r) {
+        if (filters.role !== 'all' && r.role !== filters.role) return false;
+        if (filters.ssm !== 'all' && r.ssm !== filters.ssm) return false;
+        if (filters.confirmed === 'confirmed' && !r.confirmed) return false;
+        if (filters.confirmed === 'proposed' && r.confirmed) return false;
+        return true;
+      });
+    }
+
+    function renderInstances() {
+      const rows = visibleRows();
+      const gaps = DATA.permission_gaps;
+
+      return '' +
+        /* --- queued discovery job --- */
+        '<div class="wf-section"><div class="job-strip">' +
+          WF.statusBadge(DATA.queued_job.status) +
+          '<div><strong><code>' + DATA.queued_job.id + '</code> ' + DATA.queued_job.type + '</strong>' +
+          '<div>' + DATA.queued_job.note + '</div></div>' +
+          '<div class="wf-spacer"></div>' +
+          '<a class="wf-btn wf-btn-sm" href="jobs.html">Follow in Job Engine</a>' +
+        '</div>' +
+        WF.annotation('The trigger returns <strong>202 Accepted</strong>, not 200 — the job runner picks the job up out of ' +
+          'the queue. So the <strong>first status an operator sees is <code>pending</code>, not <code>running</code></strong>. ' +
+          'Any screen that assumes a freshly triggered job is already running will render a state that does not exist.') +
+        '</div>' +
+
+        /* --- permission gap banner --- */
+        '<div class="wf-section">' +
+          WF.alert('<strong>Discovery completed with ' + gaps.length + ' permission gaps.</strong> ' +
+            'The run finished and inventory was updated; the denied actions are recorded against the job.', 'warning', false) +
+          '<div class="wf-panel" style="margin-top: var(--space-3)">' +
+            '<div class="gap-head"><div class="wf-panel-title">Missing IAM actions</div>' +
+              '<button type="button" class="wf-btn wf-btn-sm">Copy policy JSON</button></div>' +
+            WF.table({
+              columns: [
+                { key: 'service', label: 'Service', width: '24%', render: function (v) { return '<code>' + v + '</code>'; } },
+                { key: 'action', label: 'Action', width: '36%', render: function (v) { return '<code>' + v + '</code>'; } },
+                { key: 'error_code', label: 'Error', render: function (v) { return WF.statusBadge('failed', v); } },
+              ],
+              rows: gaps,
+            }) +
+            '<div class="wf-code-block" style="margin-top: var(--space-4)">' + WF.escapeHtml(DATA.iam_policy) + '</div>' +
+            WF.annotation('<strong>A permission gap completes the run, it does not fail it.</strong> The pipeline records ' +
+              'each denial as structured data on the job (<code>permission_gaps_json</code>: service, action, error code, ' +
+              'resource ARN, and the IAM statement that would fix it) and carries on with everything it <em>can</em> read. ' +
+              'A step is only marked failed when the root call returns nothing usable at all.') +
+          '</div>' +
+        '</div>' +
+
+        /* --- filters --- */
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-role', label: 'Intended role', type: 'select', value: filters.role,
+              options: ['all', 'prod', 'dev', 'unknown'] },
+            { id: 'f-ssm', label: 'SSM status', type: 'select', value: filters.ssm,
+              options: ['all', 'online', 'offline', 'absent'] },
+            { id: 'f-confirmed', label: 'Confirmation', type: 'select', value: filters.confirmed,
+              options: [{ value: 'all', label: 'all' }, { value: 'confirmed', label: 'confirmed' },
+                        { value: 'proposed', label: 'proposed (unconfirmed)' }] },
+          ]) +
+        '</div>' +
+
+        /* --- table --- */
+        '<div class="wf-section">' +
+          '<div class="wf-section-head">' +
+            '<div><div class="wf-section-title">EC2 instances</div>' +
+            '<div class="wf-section-sub">' + rows.length + ' of ' + DATA.instances.length + ' shown</div></div>' +
+          '</div>' +
+          WF.table({
+            columns: [
+              { key: 'id', label: 'Instance ID', width: '16%', render: function (v, r) {
+                return '<code>' + v + '</code>' +
+                  (r.inventory_state === 'absent' ? '<div>' + WF.statusBadge('absent') + '</div>' : '');
+              } },
+              { key: 'name', label: 'Name tag', width: '16%' },
+              { key: 'state', label: 'State', render: function (v) {
+                return WF.statusBadge(v === 'running' ? 'online' : 'failed', v);
+              } },
+              { key: 'ssm', label: 'SSM', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'role', label: 'Intended role', render: function (v) { return WF.statusBadge(v); } },
+              { key: 'placement', label: 'Placement', render: function (v) {
+                return WF.statusBadge(v === 'shared' ? 'info' : 'confirmed', v);
+              } },
+              { key: 'sites', label: 'Sites' },
+              { key: 'confirmed', label: 'Confirmed', render: function (v) {
+                return WF.statusBadge(v ? 'confirmed' : 'proposed', v ? 'confirmed' : 'proposed');
+              } },
+              { key: 'last_seen', label: 'Last seen', width: '14%', render: function (v) {
+                return '<code class="wf-muted">' + v + '</code>';
+              } },
+              { key: 'actions', label: '', width: '9%', render: function (v, r) {
+                return '<button type="button" class="wf-btn wf-btn-sm" data-confirm="' + r.id + '">Confirm…</button>';
+              } },
+            ],
+            rows: rows,
+          }) +
+        '</div>' +
+
+        WF.annotation('<strong>Discovery never deletes inventory.</strong> <code>wp-prod-dedicated-b</code> is no longer ' +
+          'returned by AWS, so it is marked <code>absent</code> with its <code>last_seen_at</code> preserved and greyed out — ' +
+          'it is <em>not</em> removed from the table. An instance can vanish from a Describe call because it was genuinely ' +
+          'terminated, or because of a throttle, a permission gap, or an eventual-consistency blip; deleting the record ' +
+          'would destroy the operator\'s only evidence of what used to be there.') +
+
+        WF.annotation('Discovery <strong>proposes</strong>, the operator <strong>confirms</strong>. ' +
+          '<code>app-legacy-02</code> is unconfirmed with role <code>unknown</code> and stays that way until someone ' +
+          'decides. A later discovery run will re-propose, but it will never silently overwrite a confirmed value.') +
+
+        /* --- confirm modal --- */
+        WF.modal({
+          id: 'modal-confirm',
+          title: 'Confirm classification — ' + modalRow.name,
+          confirmLabel: 'Confirm classification',
+          body:
+            '<dl class="wf-dl" style="margin-bottom: var(--space-4)">' +
+              '<dt>Instance</dt><dd><code>' + modalRow.id + '</code></dd>' +
+              '<dt>Name tag</dt><dd>' + modalRow.name + '</dd>' +
+              '<dt>Currently</dt><dd>' + WF.statusBadge(modalRow.confirmed ? 'confirmed' : 'proposed') + '</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="m-role">Intended role</label>' +
+            '<select class="wf-input" id="m-role" style="margin-bottom: var(--space-4)">' +
+              ['dev', 'prod', 'unknown'].map(function (o) {
+                return '<option' + (o === modalRow.role ? ' selected' : '') + '>' + o + '</option>';
+              }).join('') + '</select>' +
+            '<label class="wf-filter-label" for="m-placement">Placement type</label>' +
+            '<select class="wf-input" id="m-placement" style="margin-bottom: var(--space-4)">' +
+              ['shared', 'dedicated'].map(function (o) {
+                return '<option' + (o === modalRow.placement ? ' selected' : '') + '>' + o + '</option>';
+              }).join('') + '</select>' +
+            '<label style="display:flex; gap: var(--space-2); align-items:center; font-size:13px">' +
+              '<input type="checkbox" id="m-ack" /> I confirm this classification is correct' +
+            '</label>' +
+            WF.annotation('Confirming writes <code>instance.confirm</code> to the audit log attributed to the ' +
+              'authenticated username — never a hardcoded "operator" string.'),
+        }) +
+
+        /* --- run discovery modal --- */
+        WF.modal({
+          id: 'modal-run',
+          title: 'Run infrastructure discovery',
+          confirmLabel: 'Queue discovery run',
+          body:
+            '<p>Discovery enumerates EC2, SSM, ALB and RDS in <code>123456789012 / us-west-2</code>. ' +
+            'It is <strong>read-only</strong> — nothing in AWS is created, modified or deleted.</p>' +
+            '<dl class="wf-dl" style="margin: var(--space-4) 0">' +
+              '<dt>Response</dt><dd><code>202 Accepted</code> with a job id</dd>' +
+              '<dt>First status</dt><dd>' + WF.statusBadge('pending') + ' until the runner claims it</dd>' +
+              '<dt>Existing inventory</dt><dd>Updated in place. Nothing is deleted; resources AWS stops returning are marked <code>absent</code>.</dd>' +
+              '<dt>Confirmed values</dt><dd>Preserved. Changes are re-proposed, never applied silently.</dd>' +
+            '</dl>' +
+            WF.annotation('If IAM denies an action mid-run, the run still completes and the denial is recorded as a ' +
+              'permission gap on the job.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'instances',
+      title: 'EC2 Instances',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'EC2 Instances' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm wf-btn-primary" data-run>Run Infrastructure Discovery</button>',
+      empty: {
+        icon: 'server',
+        title: 'No EC2 instances discovered yet',
+        message: 'Run infrastructure discovery to build the inventory. Discovery is read-only: it proposes classifications and never deletes anything.',
+        actionLabel: 'Run Infrastructure Discovery',
+      },
+      errorDetail: 'GET /api/instances returned 500 after 3 attempts. The inventory shown by the last successful load is unchanged.',
+      render: renderInstances,
+      afterRender: function (page) {
+        ['role', 'ssm', 'confirmed'].forEach(function (key) {
+          const el = document.getElementById('f-' + key);
+          if (el) el.addEventListener('change', function () { filters[key] = el.value; WF.setState('default'); });
+        });
+        page.querySelectorAll('[data-confirm]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            modalRow = DATA.instances.filter(function (r) { return r.id === btn.dataset.confirm; })[0];
+            WF.setState('default');
+            WF.openModal('modal-confirm');
+          });
+        });
+        /* The action button lives in the shell's top bar, outside #page, so
+           it survives re-renders — bind it once. */
+        document.querySelectorAll('[data-run]:not([data-bound])').forEach(function (btn) {
+          btn.dataset.bound = '1';
+          btn.addEventListener('click', function () { WF.openModal('modal-run'); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
