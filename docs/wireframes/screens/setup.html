@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Workspace Setup</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .steps { display: flex; gap: var(--space-2); margin-bottom: var(--space-6); flex-wrap: wrap; }
+    .step-pill {
+      flex: 1 1 170px;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--border-subtle);
+      border-top: 3px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .step-pill:hover { background: var(--bg-surface-alt); }
+    .step-pill.is-done { border-top-color: var(--status-success-dot); }
+    .step-pill.is-current { border-top-color: var(--primary-600); color: var(--text-primary); box-shadow: var(--shadow-md); }
+    .step-num {
+      flex: none;
+      width: 22px; height: 22px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: var(--radius-full);
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+      font-size: 11px; font-weight: 700;
+    }
+    .step-pill.is-current .step-num { background: var(--primary-600); color: var(--text-inverse); }
+    .step-pill.is-done .step-num { background: var(--status-success-bg); color: var(--status-success-text); }
+    .wizard-foot { display: flex; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+    .radio-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+    .radio-row label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; cursor: pointer; }
+    .hint { color: var(--text-muted); font-size: 12px; margin-top: var(--space-1); }
+  </style>
+</head>
+<body data-screen="setup">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // us-west-2, ~65 sites over ~5 EC2 instances, prod DB proddb.qiaws.edu
+    // (technical_decisions.md §6). One deliberately ambiguous row in step 4.
+    const DATA = {
+      account_id: '123456789012',
+      region: 'us-west-2',
+      regions: ['us-west-2', 'us-west-1', 'us-east-1', 'us-east-2'],
+
+      permissions: [
+        { service: 'ec2', action: 'DescribeInstances', status: 'ok', note: 'Read-only probe returned 5 instances' },
+        { service: 'ssm', action: 'DescribeInstanceInformation', status: 'ok', note: '4 of 5 instances reporting' },
+        { service: 'ssm', action: 'SendCommand', status: 'ok', note: 'Restricted to AWS-RunShellScript' },
+        { service: 'elasticloadbalancing', action: 'DescribeLoadBalancers', status: 'ok', note: '2 ALBs discovered' },
+        { service: 'elasticloadbalancing', action: 'DescribeRules', status: 'ok', note: '38 listener rules' },
+        { service: 'elasticloadbalancing', action: 'DescribeListenerCertificates', status: 'missing', note: 'AccessDenied — certificate coverage cannot be evaluated, so cert_missing drift will not be detectable' },
+        { service: 'rds', action: 'DescribeDBInstances', status: 'ok', note: '2 instances discovered' },
+        { service: 'route53', action: 'ListHostedZones', status: 'ok', note: '3 zones visible' },
+        { service: 'route53', action: 'ListResourceRecordSets', status: 'missing', note: 'AccessDenied on zone Z3PROD9QIAWSEDU — DNS-layer evidence for that zone will be marked inferred' },
+        { service: 's3', action: 'PutObject', status: 'ok', note: 'Backup bucket writable' },
+      ],
+
+      iam_policy: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Statement": [',
+        '    {',
+        '      "Sid": "WPFleetSetupGaps",',
+        '      "Effect": "Allow",',
+        '      "Action": [',
+        '        "elasticloadbalancing:DescribeListenerCertificates",',
+        '        "route53:ListResourceRecordSets"',
+        '      ],',
+        '      "Resource": "*"',
+        '    }',
+        '  ]',
+        '}',
+      ].join('\n'),
+
+      albs: [
+        { name: 'ucsdh-prod-alb', arn_suffix: 'app/ucsdh-prod-alb/8c21d9b7e4c50a3f', scheme: 'internet-facing', listeners: '80, 443', rules: 26, targets: '12 healthy', proposed: 'prod' },
+        { name: 'ucsdh-dev-alb', arn_suffix: 'app/ucsdh-dev-alb/2d54a1c93f60b7e2', scheme: 'internet-facing', listeners: '80, 443', rules: 12, targets: '7 healthy, 1 unhealthy', proposed: 'dev' },
+      ],
+
+      compute: [
+        { kind: 'EC2', id: 'i-0a3f8c21d9b7e4c5', name: 'wp-prod-shared-01', evidence: 'Name tag contains "prod"; 26 prod ALB rules resolve here', proposed: 'prod', placement: 'shared' },
+        { kind: 'EC2', id: 'i-0b7e2d54a1c93f60', name: 'wp-dev-shared-01', evidence: 'Name tag contains "dev"; only dev ALB rules resolve here', proposed: 'dev', placement: 'shared' },
+        { kind: 'EC2', id: 'i-04c19a7be6d2508f', name: 'wp-dev-shared-02', evidence: 'Name tag contains "dev"', proposed: 'dev', placement: 'shared' },
+        { kind: 'EC2', id: 'i-09fd3b8e5c71a204', name: 'wp-prod-dedicated-a', evidence: 'Single doc root; prod ALB rule', proposed: 'prod', placement: 'dedicated' },
+        { kind: 'EC2', id: 'i-02e64c9f18d3b5a7', name: 'app-legacy-02', evidence: 'CONTRADICTORY — Name tag says neither dev nor prod; one prod domain AND two dev domains route here', proposed: 'unknown', placement: 'shared' },
+        { kind: 'RDS', id: 'proddb', name: 'proddb.qiaws.edu', evidence: 'Endpoint referenced by 51 wp-config.php files on prod instances', proposed: 'prod', placement: 'shared' },
+        { kind: 'RDS', id: 'devdb-01', name: 'devdb-01.cluster-ro.us-west-2.rds.amazonaws.com', evidence: 'Referenced only by dev doc roots', proposed: 'dev', placement: 'shared' },
+      ],
+
+      zones: [
+        { zone: 'qiaws.edu', records: 214, ns: 'Route 53 (this account)', proposed: 'aws-managed' },
+        { zone: 'ucsd.edu', records: '—', ns: 'ns1.ucsd.edu, ns2.ucsd.edu', proposed: 'external' },
+        { zone: 'ucsdhealth.org', records: '—', ns: 'Delegated, authority not resolvable from this account', proposed: 'unknown' },
+      ],
+    };
+
+    const STEPS = [
+      { key: 1, label: 'Account & region' },
+      { key: 2, label: 'Permission check' },
+      { key: 3, label: 'Identify ALBs' },
+      { key: 4, label: 'Confirm classifications' },
+      { key: 5, label: 'DNS zones' },
+      { key: 6, label: 'Review & finish' },
+    ];
+
+    let step = 1;
+
+    function stepBar() {
+      return '<div class="steps">' + STEPS.map(function (s) {
+        const cls = s.key === step ? 'is-current' : (s.key < step ? 'is-done' : '');
+        return '<button type="button" class="step-pill ' + cls + '" data-step="' + s.key + '">' +
+          '<span class="step-num">' + (s.key < step ? WF.icon('check', 12) : s.key) + '</span>' +
+          '<span>' + s.label + '</span></button>';
+      }).join('') + '</div>';
+    }
+
+    function foot(backLabel, nextLabel) {
+      return '<div class="wizard-foot">' +
+        '<button type="button" class="wf-btn" data-go="' + (step - 1) + '"' + (step === 1 ? ' disabled' : '') + '>' +
+          (backLabel || 'Back') + '</button>' +
+        '<button type="button" class="wf-btn wf-btn-primary" data-go="' + (step + 1) + '"' +
+          (step === STEPS.length ? ' disabled' : '') + '>' + (nextLabel || 'Continue') + '</button>' +
+      '</div>';
+    }
+
+    /* ---- step 1 ---- */
+    function step1() {
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head"><div class="wf-panel-title">Account &amp; region</div></div>' +
+        '<div class="wf-grid wf-grid-2">' +
+          '<div><label class="wf-filter-label" for="acct">AWS account ID</label>' +
+            '<input class="wf-input" id="acct" value="' + DATA.account_id + '" />' +
+            '<div class="hint">12 digits. Discovered from the management instance role; editable before first save only.</div></div>' +
+          '<div><label class="wf-filter-label" for="rgn">Region</label>' +
+            '<select class="wf-input" id="rgn">' + DATA.regions.map(function (r) {
+              return '<option' + (r === DATA.region ? ' selected' : '') + '>' + r + '</option>';
+            }).join('') + '</select>' +
+            '<div class="hint">Single-select. One region per workspace.</div></div>' +
+        '</div>' +
+        WF.annotation('<strong>This pair is a hard boundary, not a filter.</strong> One account, one region per workspace. ' +
+          'Any resource discovered outside <code>' + DATA.account_id + ' / ' + DATA.region + '</code> is ' +
+          '<strong>rejected, not imported</strong> — it does not appear greyed out, tagged foreign, or in a secondary list. ' +
+          'It never enters the inventory at all. Changing either value after setup invalidates the existing inventory, so the ' +
+          'controls lock once the first discovery run completes.') +
+        foot(null, 'Run permission check') +
+      '</div>';
+    }
+
+    /* ---- step 2 ---- */
+    function step2() {
+      const gaps = DATA.permissions.filter(function (p) { return p.status === 'missing'; });
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head">' +
+          '<div><div class="wf-panel-title">Permission check</div>' +
+          '<div class="wf-section-sub">A read-only probe of every API the app will call. Nothing is created or modified.</div></div>' +
+          '<button type="button" class="wf-btn wf-btn-sm">Re-run check</button>' +
+        '</div>' +
+        WF.alert('<strong>' + gaps.length + ' of ' + DATA.permissions.length + ' actions denied.</strong> ' +
+          'Setup can continue — the gaps are recorded against the workspace and re-checked on every discovery run.',
+          'warning', false) +
+        WF.table({
+          columns: [
+            { key: 'service', label: 'Service', width: '18%', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'action', label: 'Action', width: '24%', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'status', label: 'Result', width: '12%', render: function (v) {
+              return WF.statusBadge(v === 'ok' ? 'passed' : 'missing', v === 'ok' ? 'OK' : 'missing');
+            } },
+            { key: 'note', label: 'What this means' },
+          ],
+          rows: DATA.permissions,
+        }) +
+        '<div class="wf-section" style="margin-top: var(--space-5)">' +
+          '<div class="wf-section-head"><div class="wf-section-title">Policy statement covering the gaps</div>' +
+            '<button type="button" class="wf-btn wf-btn-sm">Copy JSON</button></div>' +
+          '<div class="wf-code-block">' + WF.escapeHtml(DATA.iam_policy) + '</div>' +
+        '</div>' +
+        WF.annotation('<strong>A permission gap is data, not a failure.</strong> Setup and every later discovery run ' +
+          '<em>complete</em> with the gaps recorded (<code>job.permission_gaps_json</code>), rather than aborting. Blocking here ' +
+          'would mean an operator with 90% of the required IAM could not use the tool at all. What each gap costs is stated in ' +
+          'the row: no <code>DescribeListenerCertificates</code> means <code>cert_missing</code> drift is undetectable, and the ' +
+          'topology screen must show that as an evidence gap rather than as "no drift found".') +
+        foot(null, 'Continue to ALBs') +
+      '</div>';
+    }
+
+    /* ---- step 3 ---- */
+    function step3() {
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head"><div><div class="wf-panel-title">Identify ALBs</div>' +
+          '<div class="wf-section-sub">' + DATA.albs.length + ' load balancers discovered in ' + DATA.region +
+          '. Mark which serves development and which serves production.</div></div></div>' +
+        WF.table({
+          columns: [
+            { key: 'name', label: 'Load balancer', width: '20%', render: function (v, r) {
+              return '<strong>' + v + '</strong><div class="wf-muted wf-mono">' + r.arn_suffix + '</div>';
+            } },
+            { key: 'scheme', label: 'Scheme' },
+            { key: 'listeners', label: 'Listeners' },
+            { key: 'rules', label: 'Rules' },
+            { key: 'targets', label: 'Target health' },
+            { key: 'proposed', label: 'Environment', width: '22%', render: function (v, r) {
+              return '<div class="radio-row">' +
+                '<label><input type="radio" name="alb-' + r.name + '" value="dev"' + (v === 'dev' ? ' checked' : '') + ' /> dev</label>' +
+                '<label><input type="radio" name="alb-' + r.name + '" value="prod"' + (v === 'prod' ? ' checked' : '') + ' /> prod</label>' +
+                '</div>';
+            } },
+          ],
+          rows: DATA.albs,
+        }) +
+        WF.annotation('The name-tag heuristic proposed these, but the operator\'s answer is what gets stored. This single ' +
+          'assignment is what makes <code>prod_on_dev_alb</code> — the headline drift case — computable at all: without it, a ' +
+          'production hostname on the dev ALB is just a hostname on an ALB.') +
+        foot(null, 'Continue to classifications') +
+      '</div>';
+    }
+
+    /* ---- step 4 ---- */
+    function step4() {
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head"><div><div class="wf-panel-title">Confirm classifications</div>' +
+          '<div class="wf-section-sub">Discovered EC2 and RDS with a proposed <code>intended_role</code>. ' +
+          'Nothing is stored as confirmed until you confirm it.</div></div>' +
+          '<button type="button" class="wf-btn wf-btn-sm wf-btn-primary">Confirm all proposed</button></div>' +
+        WF.table({
+          columns: [
+            { key: 'kind', label: 'Type', width: '8%', render: function (v) {
+              return WF.icon(v === 'EC2' ? 'server' : 'database', 14) + ' ' + v;
+            } },
+            { key: 'name', label: 'Resource', width: '26%', render: function (v, r) {
+              return '<strong>' + WF.escapeHtml(v) + '</strong><div class="wf-muted wf-mono">' + r.id + '</div>';
+            } },
+            { key: 'evidence', label: 'Evidence behind the proposal' },
+            { key: 'placement', label: 'Placement', width: '10%', render: function (v) { return WF.statusBadge(v === 'shared' ? 'info' : 'confirmed', v); } },
+            { key: 'proposed', label: 'Proposed role', width: '12%', render: function (v) { return WF.statusBadge(v); } },
+            { key: 'confirm', label: 'Confirm', width: '10%', render: function (v, r) {
+              return r.proposed === 'unknown'
+                ? '<button type="button" class="wf-btn wf-btn-sm" data-modal="modal-ambiguous">Decide…</button>'
+                : '<label><input type="checkbox" checked /> confirm</label>';
+            } },
+          ],
+          rows: DATA.compute,
+        }) +
+        WF.annotation('<strong>One row is proposed as <code>unknown</code> on purpose.</strong> <code>app-legacy-02</code> has ' +
+          'contradictory evidence — a production domain and two development domains both resolve to it. The heuristic ' +
+          '<em>does not guess</em> in that situation; it proposes <code>unknown</code> and makes the operator decide, because a ' +
+          'wrong guess here silently mislabels every drift finding downstream. See PRD §8.4.5.') +
+        foot(null, 'Continue to DNS') +
+      '</div>' +
+      WF.modal({
+        id: 'modal-ambiguous',
+        title: 'Classify app-legacy-02',
+        confirmLabel: 'Save classification',
+        body: '<p>Evidence is contradictory. Choose the intended role, or leave it unknown and resolve the routing first.</p>' +
+          '<div class="wf-code-block">prod domain : neuro.ucsdhealth.org  -> ALB rule on ucsdh-prod-alb\n' +
+          'dev domain  : neuro-dev.qiaws.edu    -> ALB rule on ucsdh-dev-alb\n' +
+          'dev domain  : legacy-dev.qiaws.edu   -> ALB rule on ucsdh-dev-alb</div>' +
+          '<div class="radio-row" style="margin-top: var(--space-4)">' +
+            '<label><input type="radio" name="amb" /> dev</label>' +
+            '<label><input type="radio" name="amb" /> prod</label>' +
+            '<label><input type="radio" name="amb" checked /> leave unknown</label>' +
+          '</div>' +
+          WF.annotation('Leaving it unknown is a legitimate answer. It keeps the instance in the inventory and keeps the ' +
+            'contradiction visible on the topology screen instead of burying it under a confident label.'),
+      });
+    }
+
+    /* ---- step 5 ---- */
+    function step5() {
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head"><div><div class="wf-panel-title">DNS zones</div>' +
+          '<div class="wf-section-sub">Mark who controls each zone. This determines whether a promotion can change a ' +
+          'record itself or must wait on an external team.</div></div></div>' +
+        WF.table({
+          columns: [
+            { key: 'zone', label: 'Zone', width: '22%', render: function (v) { return '<strong>' + v + '</strong>'; } },
+            { key: 'records', label: 'Records visible', width: '14%' },
+            { key: 'ns', label: 'Authority' },
+            { key: 'proposed', label: 'Ownership', width: '30%', render: function (v, r) {
+              return '<div class="radio-row">' +
+                ['aws-managed', 'external', 'unknown'].map(function (o) {
+                  return '<label><input type="radio" name="zone-' + r.zone + '"' + (v === o ? ' checked' : '') +
+                    ' /> ' + o + '</label>';
+                }).join('') + '</div>';
+            } },
+          ],
+          rows: DATA.zones,
+        }) +
+        WF.annotation('<code>aws-managed</code> means a promotion can propose the record change directly. ' +
+          '<code>external</code> routes the promotion into <code>awaiting_dns_submission</code> → ' +
+          '<code>awaiting_external_dns</code> and it waits for a human at the owning team — see ' +
+          '<a href="promotion-detail.html">promotion-detail.html</a>. <code>unknown</code> is treated as external, ' +
+          'because assuming control you do not have is how a cutover strands.') +
+        foot(null, 'Review') +
+      '</div>';
+    }
+
+    /* ---- step 6 ---- */
+    function step6() {
+      const confirmed = DATA.compute.filter(function (c) { return c.proposed !== 'unknown'; }).length;
+      return '<div class="wf-panel">' +
+        '<div class="wf-panel-head"><div class="wf-panel-title">Review &amp; finish</div></div>' +
+        '<dl class="wf-dl">' +
+          '<dt>AWS account</dt><dd><code>' + DATA.account_id + '</code></dd>' +
+          '<dt>Region</dt><dd><code>' + DATA.region + '</code> — hard boundary for every AWS call</dd>' +
+          '<dt>Permission check</dt><dd>' + (DATA.permissions.length - 2) + ' of ' + DATA.permissions.length +
+            ' actions available · ' + WF.statusBadge('warning', '2 gaps recorded') + '</dd>' +
+          '<dt>Production ALB</dt><dd><code>ucsdh-prod-alb</code> — 26 rules, 12 healthy targets</dd>' +
+          '<dt>Development ALB</dt><dd><code>ucsdh-dev-alb</code> — 12 rules, 1 unhealthy target</dd>' +
+          '<dt>EC2 classified</dt><dd>4 confirmed, 1 left <code>unknown</code> (<code>app-legacy-02</code>)</dd>' +
+          '<dt>RDS classified</dt><dd>2 confirmed — <code>proddb.qiaws.edu</code> (prod), <code>devdb-01</code> (dev)</dd>' +
+          '<dt>DNS zones</dt><dd>1 aws-managed, 1 external, 1 unknown (treated as external)</dd>' +
+          '<dt>Resources rejected</dt><dd>3 outside <code>' + DATA.region + '</code> — not imported, not stored</dd>' +
+        '</dl>' +
+        WF.alert('Finishing setup writes <code>workspace.config_updated</code> to the audit log and queues the first full ' +
+          'infrastructure discovery run.', 'info', false) +
+        '<div class="wizard-foot">' +
+          '<button type="button" class="wf-btn" data-go="5">Back</button>' +
+          '<button type="button" class="wf-btn wf-btn-primary" onclick="window.location.href = \'dashboard.html\'">' +
+            'Finish setup and run discovery</button>' +
+        '</div>' +
+        WF.annotation('' + confirmed + ' of ' + DATA.compute.length + ' resources carry a confirmed role. The one left ' +
+          '<code>unknown</code> does not block finishing — an incomplete but honest inventory is more useful than a complete ' +
+          'invented one.') +
+      '</div>';
+    }
+
+    const RENDERERS = { 1: step1, 2: step2, 3: step3, 4: step4, 5: step5, 6: step6 };
+
+    WF.initScreen({
+      active: 'setup',
+      title: 'Workspace Setup',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Workspace Setup' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm">Save and exit</button>',
+      empty: {
+        icon: 'settings',
+        title: 'This workspace is not configured yet',
+        message: 'No account or region has been set. Nothing can be discovered until step 1 is complete.',
+        actionLabel: 'Start setup',
+      },
+      errorDetail: 'GET /api/workspace/config returned 500 while loading the saved wizard state.',
+      render: function () {
+        return stepBar() + RENDERERS[step]();
+      },
+      afterRender: function (page) {
+        page.querySelectorAll('[data-step]').forEach(function (btn) {
+          btn.addEventListener('click', function () { step = Number(btn.dataset.step); WF.setState('default'); });
+        });
+        page.querySelectorAll('[data-go]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const target = Number(btn.dataset.go);
+            if (target >= 1 && target <= STEPS.length) { step = target; WF.setState('default'); }
+          });
+        });
+        page.querySelectorAll('[data-modal]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.modal); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
