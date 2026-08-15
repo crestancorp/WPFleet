@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Screen Template</title>
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/components.css" />
+  <link rel="stylesheet" href="assets/shell.css" />
+  <style>
+    /* ---- screen-specific styles ----
+       Only T1 tokens. Never a literal colour — check_wireframes.py fails the
+       build on any hex value outside assets/tokens.css. */
+    .tpl-demo { border-left: 3px solid var(--primary-500); padding-left: var(--space-4); }
+  </style>
+</head>
+<!--
+  COPY THIS FILE to screens/<name>.html for every screen task (T4-T14).
+  After copying, change exactly four things:
+    1. <body data-screen="...">     the screen key
+    2. <title>                      the page title
+    3. the canned-data block        realistic values, never foo/bar
+    4. the WF.initScreen({...})     call at the bottom
+  The three CSS links above become ../assets/... once the file is in screens/.
+-->
+<body data-screen="template">
+
+  <!-- Written statically into every screen, not injected, so it survives a
+       JS failure and so the checker can assert the literal string per file. -->
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="assets/components.js"></script>
+  <script src="assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // Inline, per screen. Never a shared data file: two tasks editing one
+    // file is exactly the conflict this sprint is structured to avoid.
+    // Values must be realistic (technical_decisions.md §6): us-west-2,
+    // ~65 sites over ~5 instances, prod DB proddb.qiaws.edu, a mix of
+    // hardened and legacy runtime models.
+    const DATA = {
+      example_rows: [
+        { name: 'wp-prod-shared-01', role: 'prod', sites: 50, ssm: 'online' },
+        { name: 'wp-dev-shared-01', role: 'dev', sites: 6, ssm: 'online' },
+      ],
+    };
+
+    // ---- screen ----
+    WF.initScreen({
+      active: 'dashboard',
+      title: 'Screen Template',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Template' }],
+      actions: '<button type="button" class="wf-btn wf-btn-primary">Primary Action</button>',
+
+      // Shown when the state switcher is set to `empty`.
+      empty: {
+        icon: 'inbox',
+        title: 'Nothing discovered yet',
+        message: 'Run discovery to populate this screen.',
+        actionLabel: 'Run Infrastructure Discovery',
+      },
+
+      // The `default` state. Build it from WF.* components only.
+      render: function () {
+        return '' +
+          WF.annotation('This is <code>_template.html</code>. Every screen in ' +
+            '<code>screens/</code> is a copy of it. Flip the switcher at the bottom right ' +
+            'through <code>default / loading / empty / error / forbidden</code> — all five ' +
+            'states work on every screen without per-screen code.') +
+
+          '<div class="wf-section">' +
+            '<div class="wf-section-head">' +
+              '<div><div class="wf-section-title">Section title</div>' +
+              '<div class="wf-section-sub">A one-line description of what this panel is for.</div></div>' +
+            '</div>' +
+            WF.table({
+              columns: [
+                { key: 'name', label: 'Name tag', width: '30%' },
+                { key: 'role', label: 'Intended role', render: function (v) { return WF.statusBadge(v); } },
+                { key: 'ssm', label: 'SSM', render: function (v) { return WF.statusBadge(v); } },
+                { key: 'sites', label: 'Sites' },
+              ],
+              rows: DATA.example_rows,
+            }) +
+          '</div>' +
+
+          '<div class="wf-grid wf-grid-3 tpl-demo">' +
+            WF.card({ title: 'Stat tile', value: '65', subtitle: 'sites across 5 instances', icon: 'globe' }) +
+            WF.card({ title: 'Second tile', value: '4 of 5', subtitle: 'SSM online', tone: 'warning', icon: 'server' }) +
+            WF.card({ title: 'Third tile', value: '0', subtitle: 'critical drift findings', tone: 'success', icon: 'layers' }) +
+          '</div>';
+      },
+    });
+  </script>
+</body>
+</html>

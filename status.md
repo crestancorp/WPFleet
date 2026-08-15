@@ -10,11 +10,11 @@
 | Property | Value |
 |---|---|
 | **Active Subagents** | 0 |
-| **Current Task(s) In Progress** | T1 — Design tokens |
-| **Completed Tasks (Sprint 3)** | none yet |
-| **Lock / Busy State** | BUSY — main session executing T1 |
+| **Current Task(s) In Progress** | T4 — Login + MFA challenge |
+| **Completed Tasks (Sprint 3)** | T1, T2, T3 |
+| **Lock / Busy State** | BUSY — main session executing screen tasks |
 | **Test Suite** | **581 passed, 0 failed** (must stay unchanged; Sprint 3 touches no Python app code) |
-| **Wireframe Checker** | not yet created (T3) |
+| **Wireframe Checker** | `python docs/wireframes/check_wireframes.py` — **exit 0**, 15 checks passed |
 
 ---
 
@@ -23,10 +23,10 @@
 
 | Task ID | Task Name | Depends on | Status | Result / Notes |
 |---|---|---|---|---|
-| **T1** | Design tokens (`assets/tokens.css`) | — | In Progress | |
-| **T2** | Component library + gallery | T1 | Not Started | |
-| **T3** | Page shell, universal states, checker | T2 | Not Started | |
-| **T4** | Login + MFA challenge | T3 | Not Started | |
+| **T1** | Design tokens (`assets/tokens.css`) | — | Completed | 98 tokens extracted from `frontend/css/style.css` v1.0.0 + severity/confidence/spacing/radius/annotation additions, every one aliasing an existing ramp. All var() refs resolve; no empty values. |
+| **T2** | Component library + gallery | T1 | Completed | 12 components on a global `WF`; `components.html` renders each in every state (17 promotion states, 4 severities, 3 confidence levels, populated + empty table, all 5 step statuses, open + closed modal). Zero console messages, zero hardcoded colours. |
+| **T3** | Page shell, universal states, checker | T2 | Completed | Shell carries all 4 sidebar groups and all 10 routes rewritten for `file://`; persistent banner is static markup so it survives a JS failure; 4 universal states + `default` all render distinct content; `check_wireframes.py` exits 0 and was proven to FAIL on a deliberately broken screen (8/8 rules fired). |
+| **T4** | Login + MFA challenge | T3 | In Progress | |
 | **T5** | Workspace setup wizard | T3 | Not Started | |
 | **T6** | Dashboard | T3 | Not Started | |
 | **T7** | EC2 instances | T3 | Not Started | |

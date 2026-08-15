@@ -1,0 +1,294 @@
+/* ==========================================================================
+   WPFleet Wireframe Prototype — Page Shell
+   --------------------------------------------------------------------------
+   The frame every screen sits in: prototype banner, sidebar, top bar,
+   content well, the four universal states, and the state switcher.
+
+   HARD RULE (same as components.css): no literal colour values. Everything
+   resolves through assets/tokens.css. Enforced by check_wireframes.py.
+
+   Created by: Sprint 3 / T3.  Read-only for T4-T14.
+   ========================================================================== */
+
+/* --- Prototype banner ----------------------------------------------------
+   Fixed to the top of every single screen. A reviewer must never be able to
+   scroll to a position where this is off screen and mistake a mockup for the
+   running app.                                                             */
+
+.wf-proto-banner {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 28px;
+  background: var(--anno-accent);
+  color: var(--text-inverse);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.wf-proto-banner span { opacity: 0.85; font-weight: 600; letter-spacing: 0.04em; text-transform: none; }
+
+/* --- App frame ----------------------------------------------------------- */
+
+.wf-app { display: flex; min-height: 100vh; padding-top: 28px; }
+
+/* --- Sidebar ------------------------------------------------------------- */
+
+.wf-sidebar {
+  position: fixed;
+  top: 28px; bottom: 0; left: 0;
+  z-index: 100;
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-sidebar);
+  overflow-y: auto;
+}
+.wf-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--border-sidebar);
+}
+.wf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-sidebar-active);
+  font-size: 16px;
+  font-weight: 700;
+}
+.wf-brand:hover { text-decoration: none; }
+.wf-brand-badge {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--bg-sidebar-active);
+  border-radius: var(--radius-sm);
+  color: var(--text-sidebar-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.wf-nav { flex: 1; padding: var(--space-4) 0; }
+.wf-nav-group { margin-bottom: var(--space-5); }
+.wf-nav-group-title {
+  padding: 0 var(--space-5) var(--space-2);
+  color: var(--text-sidebar-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.wf-nav-links { list-style: none; }
+.wf-nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-left: 3px solid transparent;
+  color: var(--text-sidebar);
+  font-size: 13px;
+  transition: background var(--transition-speed);
+}
+.wf-nav-link:hover { background: var(--bg-sidebar-hover); color: var(--text-sidebar-active); text-decoration: none; }
+.wf-nav-link.is-active {
+  background: var(--bg-sidebar-active);
+  border-left-color: var(--primary-500);
+  color: var(--text-sidebar-active);
+  font-weight: 600;
+}
+.wf-nav-link .wf-icon { opacity: 0.85; }
+
+.wf-side-foot {
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-sidebar);
+  color: var(--text-sidebar-muted);
+  font-size: 11px;
+}
+.wf-side-foot a { color: var(--text-sidebar-muted); text-decoration: underline; }
+
+/* --- Main column --------------------------------------------------------- */
+
+.wf-main { flex: 1; min-width: 0; margin-left: var(--sidebar-width); display: flex; flex-direction: column; }
+.wf-main-bare { margin-left: 0; }
+
+.wf-topbar {
+  position: sticky;
+  top: 28px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  min-height: var(--header-height);
+  padding: var(--space-3) var(--space-6);
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.wf-page-title { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.wf-topbar-right { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
+.wf-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
+.wf-workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface-alt);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.wf-workspace-chip b { color: var(--text-primary); font-weight: 600; }
+
+.wf-content { flex: 1; padding: var(--space-6); max-width: 1440px; width: 100%; }
+
+/* Centred layout used by login.html / mfa.html, which have no sidebar. */
+.wf-centered {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-5);
+}
+.wf-auth-card {
+  width: min(420px, 100%);
+  padding: var(--space-7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+/* --- Common page furniture used by the screens --------------------------- */
+
+.wf-section { margin-bottom: var(--space-6); }
+.wf-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+.wf-section-title { font-size: 15px; font-weight: 700; }
+.wf-section-sub { color: var(--text-muted); font-size: 12px; }
+
+.wf-panel {
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.wf-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+}
+.wf-panel-title { font-size: 14px; font-weight: 700; }
+
+.wf-grid { display: grid; gap: var(--space-4); }
+.wf-grid-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.wf-grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.wf-grid-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+/* Definition list used for every "field: value" block in the screens. */
+.wf-dl { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: var(--space-2) var(--space-4); }
+.wf-dl dt { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.wf-dl dd { color: var(--text-primary); font-size: 13px; word-break: break-word; }
+
+.wf-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.wf-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.wf-spacer { flex: 1; }
+
+.wf-code-block {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* --- Universal states ---------------------------------------------------- */
+
+.wf-state { padding: var(--space-4) 0; }
+
+.wf-skeleton-bar {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-hover);
+  animation: wf-shimmer 1.3s ease-in-out infinite;
+}
+.wf-skeleton-row { display: flex; gap: var(--space-4); padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.wf-skeleton-row > .wf-skeleton-bar:nth-child(1) { flex: 2; }
+.wf-skeleton-row > .wf-skeleton-bar:nth-child(2) { flex: 3; }
+.wf-skeleton-row > .wf-skeleton-bar:nth-child(3) { flex: 1; }
+.wf-skeleton-row > .wf-skeleton-bar:nth-child(4) { flex: 1; }
+@keyframes wf-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .wf-skeleton-bar { animation: none; } }
+
+.wf-state-forbidden .wf-empty-icon { background: var(--status-danger-bg); color: var(--status-danger-text); }
+.wf-state-error .wf-empty-icon { background: var(--status-danger-bg); color: var(--status-danger-text); }
+
+/* --- State switcher (prototype affordance, not part of the product) ------ */
+
+.wf-switcher {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--anno-border);
+  border-radius: var(--radius-md);
+  background: var(--anno-bg);
+  color: var(--anno-text);
+  box-shadow: var(--shadow-lg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.wf-switcher select {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--anno-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* --- Narrow viewports ---------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .wf-sidebar { position: static; width: 100%; height: auto; }
+  .wf-app { flex-direction: column; }
+  .wf-main { margin-left: 0; }
+  .wf-topbar { position: static; }
+  .wf-dl { grid-template-columns: 1fr; }
+}
