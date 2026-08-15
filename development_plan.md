@@ -1,88 +1,56 @@
 # WPFleet — Development Plan
 
-**Based on:** [implementation_plan.md](file:///C:/Users/amank/.gemini/antigravity/brain/998d968e-9508-4a10-926a-b4881977a4fe/implementation_plan.md), [technical_decisions.md](file:///C:/Users/amank/.gemini/antigravity/brain/998d968e-9508-4a10-926a-b4881977a4fe/technical_decisions.md), and the PRD.
-**Timeline:** 3 Weeks (Target Launch: August 31, 2026)
-**Resource:** 1 Solo Developer / AI-assisted
+> [!IMPORTANT]
+> **The week-by-week calendar in this document has been superseded by [sprint_plan.md](sprint_plan.md).**
+> That file is the authoritative schedule for all sprints. This document retains the milestone→phase mapping and the risk-management principles, which still apply.
 
-This development plan maps the implementation phases into a chronological, week-by-week execution schedule.
-
----
-
-## Week 1: Foundation & Discovery (August 10 - August 16)
-**Goal:** Stand up the management environment, build the core application skeleton, and achieve full read-only visibility into the AWS and WordPress infrastructure.
-
-### Milestone 1.1: Project Scaffold (Phase 0 & 1)
-- Provision the management EC2 instance with the required IAM role and network access (as validated by the VPN architecture requirements).
-- Initialize the monorepo structure (FastAPI, SQLite, basic HTML/JS/CSS frontend).
-- Implement the core database schema (SQLAlchemy models) for all domains (workspace, instances, sites, topology, jobs).
-- Set up the local authentication flow (username/password + TOTP).
-- Build the DB-backed async job engine capable of running background tasks.
-
-### Milestone 1.2: AWS Infrastructure Discovery (Phase 2)
-- Implement `aws_client.py` using the EC2 instance role.
-- Build EC2 and SSM enumeration to identify all target instances and their management status.
-- Build ALB, listener, rule, and target group discovery.
-- Build RDS metadata discovery.
-- Implement the UI dashboard to display infrastructure inventory.
-
-### Milestone 1.3: WordPress Discovery (Phase 3)
-- Write the read-only `discover_wordpress.sh` and `discover_runtime_model.sh` SSM scripts.
-- Implement the `wp_discovery.py` service to execute scripts across instances and parse the JSON results.
-- Create the "Proposed vs Confirmed" workflow in the UI, allowing the operator to review and confirm discovered sites and their intended environments.
-
-**End of Week 1 Deliverable:** A working dashboard that automatically maps all AWS infrastructure and WordPress sites, showing which EC2 instances they reside on, without any manual data entry.
+**Based on:** `implementation_plan.md`, `technical_decisions.md`, and the PRD.
+**Resource:** 1 solo developer / AI-assisted
 
 ---
 
-## Week 2: Mapping, Scanning, & Backups (August 17 - August 23)
-**Goal:** Correlate the discovered infrastructure into end-to-end traffic paths, identify drift, and implement standalone operational safety tools (scans and backups).
+## Why the calendar changed
 
-### Milestone 2.1: Traffic Path Mapping & Drift (Phase 4)
-- Implement DNS resolution to trace domain names to their AWS targets.
-- Build the `topology_mapper.py` to correlate DNS → ALB → Target Group → EC2 → VHost → Document Root → RDS.
-- Implement the `drift_detector.py` to identify violations (e.g., prod domain on dev infrastructure, missing certificates, broken ALB rules).
-- Build the UI to display the end-to-end topology and highlight drift findings.
+The original plan compressed Phases 0–8 into three fixed weeks (Aug 10–31, 2026) with the management EC2 provisioned on day one and real-AWS dry-runs used as the integration test throughout. Two things changed:
 
-### Milestone 2.2: Malware & Integrity Scanning (Phase 5)
-- Write the SSM scanning scripts (`scan_core_checksums.sh`, `scan_plugin_integrity.sh`, `scan_suspicious_php.sh`, `scan_permissions.sh`).
-- Implement the scanning service in FastAPI to orchestrate these checks.
-- Build the UI for operators to run scans, view findings, and mark false positives.
+1. **Sprint 1 rescoped and reordered.** `sprint1.md` deferred management-EC2 provisioning and built Phases 0.2/1/2 locally instead, with an explicit test loop attached to every task. That rescope is documented and was delivered — 333 backend tests passing.
+2. **All real-AWS work is now concentrated at the end of the project** (sprint_plan.md Sprints 9–10): provisioning, deployment, live discovery, dry run, and cutover. Sprints 2–8 run entirely against canned fixtures and a mock AWS/SSM provider, the approach PRD §12 Phase 2 already anticipates. This is a recorded amendment to `technical_decisions.md` §8.
 
-### Milestone 2.3: Standalone Backup & Restore (Phase 6)
-- Write the SSM backup/restore scripts (`backup_files.sh`, `backup_database.sh`, `restore_files.sh`, `restore_database.sh`) leveraging the existing S3 bucket.
-- Implement the API and background jobs for triggering backups and restores.
-- Build the UI for managing backups and verifying their integrity.
-
-**End of Week 2 Deliverable:** The application now provides deep visibility into traffic flow and misconfigurations, and operators can manually scan or backup any site securely.
+Calendar weeks were the wrong unit for the observed pace anyway — Sprint 1's 20 tasks completed in a day. `sprint_plan.md` sizes work in focused-work days instead.
 
 ---
 
-## Week 3: The Promotion Engine & Launch (August 24 - August 31)
-**Goal:** Build the complex Dev-to-Prod promotion state machine, thoroughly test it, and perform the first live cutover.
+## Milestone → phase → sprint mapping
 
-### Milestone 3.1: Promotion State Machine & Scripts (Phase 7)
-- Write the mutating SSM scripts for packaging, staging, exporting/importing databases, transforming configurations (serialized-safe URL replacement), and configuring the runtime (per-site isolation).
-- Build the `promotion_planner.py` to generate immutable, auditable promotion plans (including selective database table allow/deny lists).
-- Implement the `promotion_executor.py` 17-state machine to orchestrate the steps safely, including the dry-run path and rollback mechanisms.
-- Implement the UI to build plans, approve them (MFA gated), and monitor live execution progress.
+The original milestones survive; only their sequencing moved.
 
-### Milestone 3.2: Prod-to-Dev Sync (Phase 7)
-- Adapt the promotion engine to support the lower-risk Prod-to-Dev synchronization workflow.
+| Original milestone | Implementation phases | Now delivered in |
+|---|---|---|
+| 1.1 Project scaffold | 0.2, 1 | Sprint 1 ✅ |
+| 1.1 Management EC2 provisioning | 0.1 | **Sprint 9** (moved to the end) |
+| 1.2 AWS infrastructure discovery | 2 | Sprint 1 ✅ |
+| 1.3 WordPress discovery | 3 | Sprint 4 (executor already built in Sprint 1) |
+| 2.1 Traffic path mapping & drift | 4 | Sprint 5 |
+| 2.2 Malware & integrity scanning | 5 | Sprint 6 |
+| 2.3 Standalone backup & restore | 6 | Sprint 6 |
+| 3.1 Promotion state machine & scripts | 7.1–7.3 | Sprint 7 |
+| 3.2 Prod→Dev sync | 7.4 | Sprint 8 |
+| 3.3 Testing, hardening & cutover | 8.1–8.3 | Sprint 8 |
+| Launch day (dry run + live cutover) | 8.4–8.5 | Sprint 10 |
 
-### Milestone 3.3: Testing, Hardening & Cutover (Phase 8)
-- Write unit tests for critical paths: URL replacement logic, drift detection, and state machine transitions.
-- Perform end-to-end dry-runs against the real AWS infrastructure using the pilot site (low criticality, AWS-managed DNS).
-- Validate rollback procedures by intentionally failing a dry-run step.
-- Verify security group rules, IAM policies, and audit log append-only constraints.
+Two additions with no original milestone:
 
-**Launch Day (August 31):**
-- Execute the first *live* promotion for the pilot site through the UI.
-- Verify post-cutover validation checks pass.
+- **Sprint 2 — feedback remediation.** Closes `sprint1_feedback.md`, including unauthenticated API endpoints and secret-redaction gaps. Gates all further feature work.
+- **Sprint 3 — UI wireframe & prototype lock.** Locks every screen as a static clickable prototype before Sprints 4–8 code them, so the UI is designed once rather than per-feature.
 
 ---
 
-## Risk Management & Flexibility
-- The August 31 deadline is explicitly **not a hard deadline**.
-- If timeline pressure occurs, UI polish will be sacrificed first.
-- The **dry-run** before the first live cutover is a non-negotiable gate. It cannot be skipped under any circumstances to save time.
-- If complexities arise with the promotion state machine in Week 3, development will extend into September to ensure database and content safety.
+## Risk management & flexibility
+
+These principles are unchanged and still govern the project.
+
+- The August 31 target is explicitly **not a hard deadline**. `technical_decisions.md` §7: build it right rather than cut corners.
+- If timeline pressure occurs, **UI polish is sacrificed first** — the Sprint 3 prototype makes that trade cheaper, since the design is locked independently of its implementation fidelity.
+- The **dry run before the first live cutover is a non-negotiable gate**. It cannot be skipped under any circumstances to save time.
+- If complexities arise with the promotion state machine, development extends rather than compressing — database and content safety outrank the date.
+- **New:** schedule buffer belongs against **Sprint 9**, not the feature sprints. Deferring real AWS to the end means fixture-vs-reality gaps all surface there. See sprint_plan.md, "Consequences of deferring real AWS."

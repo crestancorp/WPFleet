@@ -4,7 +4,36 @@
 
 **Stack:** Python/FastAPI · Plain HTML/JS/CSS · SQLite · SQLAlchemy/Alembic · boto3 · AWS Secrets Manager  
 **Hosting:** Dedicated management EC2 · Systemd · Behind prod ALB with hostname rule  
-**Deadline:** Flexible (target August 31, 2026)
+**Deadline:** Flexible (target August 31, 2026 — superseded, see `sprint_plan.md`)
+
+---
+
+## Sprint mapping & amendments
+
+> [!IMPORTANT]
+> The **technical content of every phase below is unchanged and still authoritative.** What changed is when each phase runs. [sprint_plan.md](sprint_plan.md) owns the schedule; `development_plan.md` is superseded as a calendar.
+
+| Phase | Sprint | Status |
+|---|---|---|
+| 0.1 Management EC2 provisioning | **9** | Moved to the end of the project |
+| 0.2 Project scaffold · 1 Foundation · 2 AWS discovery · 3.1 SSM executor | 1 | ✅ Done (333 tests passing) |
+| — Sprint 1 feedback remediation (`sprint1_feedback.md`) | 2 | Gates all further work |
+| — UI wireframe & prototype lock (new, no phase) | 3 | |
+| 3.2–3.4 WordPress discovery | 4 | |
+| 4 Topology mapping & drift | 5 | |
+| 5 Scanning · 6 Backup & restore | 6 | |
+| 7.1–7.3 Promotion planner & Dev→Prod executor | 7 | |
+| 7.4–7.6 Prod→Dev sync & promotion UI · 8.1–8.3 Testing & hardening | 8 | |
+| 1.8 Deployment configuration | 9 | Needs the live host |
+| 8.4 First dry run · 8.5 First live cutover | 10 | |
+
+**Three amendments apply to the phases below:**
+
+1. **No real AWS account contact before Sprint 9.** Phases 3–8 are built and validated against canned fixtures and a mock AWS/SSM provider (PRD §12 Phase 2). Where a phase below says "test against real AWS," read it as "test against the fixture pack; real-AWS validation happens in Sprint 9." This amends `technical_decisions.md` §8.
+2. **Fixture packs are first-class deliverables.** Each AWS- or SSM-facing phase ships canned responses covering hostile and inconsistent shapes, not one happy path. Keep parsing separate from the boto3/SSM call so a reality gap in Sprint 9 is a parser fix, not a redesign.
+3. **Sprint 1 code is frozen.** Modules delivered in Sprint 1 change only for a `sprint1_feedback.md` finding, a base-security defect, or unmet PRD scope.
+
+**Two items are added that have no phase below:** the Sprint 2 remediation backlog (see `sprint1_feedback.md` §7 for the ordering) and the Sprint 3 UI wireframe prototype (`docs/wireframes/`), which locks every screen in PRD §8 and §9.11 before Sprints 4–8 implement them. UI tasks in Phases 3–7 below should be read as "implement the corresponding wireframe," not "design the screen."
 
 ---
 
@@ -13,6 +42,9 @@
 > Stand up the management EC2 and the empty project. Everything else depends on this.
 
 ### 0.1 Management EC2 Provisioning
+
+> [!NOTE]
+> **Deferred to Sprint 9.** Sprint 1 proved the app runs locally first; this section executes once the application is feature-complete and its IAM needs are known from real usage rather than guessed.
 
 #### [NEW] `docs/ec2-setup.md`
 Document and execute the manual provisioning steps:
