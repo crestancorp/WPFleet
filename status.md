@@ -1,7 +1,7 @@
-# WPFleet — Sprint 2 Execution Status (Feedback Resolutions)
+# WPFleet — Execution Status
 
 **Last Updated:** 2026-08-15
-**Current Phase:** Sprint 2 — **COMPLETE**. Next: Sprint 3 (UI wireframes & prototype lock) per [`sprint_plan.md`](sprint_plan.md)
+**Current Phase:** Sprint 3 — **IN PROGRESS** (UI wireframes & prototype lock) per [`sprint_plan.md`](sprint_plan.md). Task list: [`sprint3_tasks.md`](sprint3_tasks.md)
 
 ---
 
@@ -10,10 +10,45 @@
 | Property | Value |
 |---|---|
 | **Active Subagents** | 0 |
-| **Current Task(s) In Progress** | None — Sprint 2 closed out |
+| **Current Task(s) In Progress** | T1 — Design tokens |
+| **Completed Tasks (Sprint 3)** | none yet |
+| **Lock / Busy State** | BUSY — main session executing T1 |
+| **Test Suite** | **581 passed, 0 failed** (must stay unchanged; Sprint 3 touches no Python app code) |
+| **Wireframe Checker** | not yet created (T3) |
+
+---
+
+## Sprint 3 Task Status Table
+*Master task list source: [`sprint3_tasks.md`](sprint3_tasks.md) · all output lands in `docs/wireframes/`*
+
+| Task ID | Task Name | Depends on | Status | Result / Notes |
+|---|---|---|---|---|
+| **T1** | Design tokens (`assets/tokens.css`) | — | In Progress | |
+| **T2** | Component library + gallery | T1 | Not Started | |
+| **T3** | Page shell, universal states, checker | T2 | Not Started | |
+| **T4** | Login + MFA challenge | T3 | Not Started | |
+| **T5** | Workspace setup wizard | T3 | Not Started | |
+| **T6** | Dashboard | T3 | Not Started | |
+| **T7** | EC2 instances | T3 | Not Started | |
+| **T8** | Sites list + site detail | T3 | Not Started | |
+| **T9** | Topology + drift | T3 | Not Started | |
+| **T10** | Scans | T3 | Not Started | |
+| **T11** | Backups + restore | T3 | Not Started | |
+| **T12** | Promotions list + create plan | T3 | Not Started | |
+| **T13** | Plan review + promotion detail | T3 | Not Started | |
+| **T14** | Jobs + audit log | T3 | Not Started | |
+| **T15** | Prototype index + sign-off | T4–T14 | Not Started | |
+
+---
+
+## Sprint 2 Close-Out (Historical)
+
+**Sprint 2 — COMPLETE.**
+
+| Property | Value |
+|---|---|
 | **Completed Tasks** | R1–R24, R26, R28 (all non-deferred) |
 | **Deferred** | R25 → Sprint 8 · R27 → Sprint 9 |
-| **Lock / Busy State** | IDLE / COMPLETE |
 | **Test Suite** | **581 passed, 0 failed** (Sprint 1 baseline was 333) |
 | **Live Close-Out Probes** | **16/16 passed** (`.venv/Scripts/python.exe scripts/closeout_probes.py`) |
 | **Findings Closed** | 27 of 29 · C1, C3, C4, H1–H5, M1–M10, L1–L6, L8–L10 |

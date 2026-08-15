@@ -1,0 +1,224 @@
+/* ==========================================================================
+   WPFleet Wireframe Prototype — Design Tokens
+   --------------------------------------------------------------------------
+   THIS FILE IS THE SOURCE OF TRUTH FOR THE LOCKED DESIGN (Sprint 3).
+
+   Extracted from frontend/css/style.css v1.0.0 (the :root block, lines 8-92)
+   plus the dark-theme overrides. The prototype deliberately matches the
+   already-shipped application palette instead of inventing a new one.
+
+   Changing a token here means changing it in frontend/css/style.css too.
+   Every colour token added by this file REUSES an existing status ramp —
+   no new hue is introduced anywhere below.
+
+   Created by: Sprint 3 / T1
+   Consumed by: assets/components.css, assets/shell.css, every screen.
+   Read-only after T1 — screen tasks (T4-T14) link this file, never edit it.
+   ========================================================================== */
+
+:root {
+  /* --- Typography (carried over unchanged) --- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* --- Surfaces & Backgrounds (carried over unchanged) --- */
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #f1f5f9;
+  --bg-surface-hover: #e2e8f0;
+  --bg-sidebar: #0f172a;
+  --bg-sidebar-hover: #1e293b;
+  --bg-sidebar-active: #334155;
+  --bg-header: #ffffff;
+
+  /* --- Text Colors (carried over unchanged) --- */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+  --text-sidebar: #cbd5e1;
+  --text-sidebar-muted: #64748b;
+  --text-sidebar-active: #ffffff;
+
+  /* --- Borders & Dividers (carried over unchanged) --- */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-sidebar: #1e293b;
+
+  /* --- Brand / Primary (carried over unchanged) --- */
+  --primary-50: #eff6ff;
+  --primary-100: #dbeafe;
+  --primary-500: #3b82f6;
+  --primary-600: #2563eb;
+  --primary-700: #1d4ed8;
+  --primary-focus: rgba(37, 99, 235, 0.25);
+
+  /* --- Status Tokens (carried over unchanged) --- */
+  /* Success: healthy, confirmed, online, passed, completed, approved */
+  --status-success-bg: #ecfdf5;
+  --status-success-text: #065f46;
+  --status-success-border: #a7f3d0;
+  --status-success-dot: #10b981;
+
+  /* Warning: pending, proposed, warning, draft, rolling_back */
+  --status-warning-bg: #fffbeb;
+  --status-warning-text: #92400e;
+  --status-warning-border: #fde68a;
+  --status-warning-dot: #f59e0b;
+
+  /* Danger: failed, offline, critical, unhealthy, cancelled */
+  --status-danger-bg: #fef2f2;
+  --status-danger-text: #991b1b;
+  --status-danger-border: #fecaca;
+  --status-danger-dot: #ef4444;
+
+  /* Info: info, queued, running, observing_dns */
+  --status-info-bg: #eff6ff;
+  --status-info-text: #1e40af;
+  --status-info-border: #bfdbfe;
+  --status-info-dot: #3b82f6;
+
+  /* Neutral: unknown, stale, absent, skipped */
+  --status-neutral-bg: #f1f5f9;
+  --status-neutral-text: #475569;
+  --status-neutral-border: #cbd5e1;
+  --status-neutral-dot: #94a3b8;
+
+  /* --- Shadows (carried over unchanged) --- */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+
+  /* --- Layout Dimensions (carried over unchanged) --- */
+  --sidebar-width: 260px;
+  --header-height: 64px;
+  --transition-speed: 0.18s;
+  --radius-full: 9999px;
+  --radius-xl: 12px;
+
+  /* ======================================================================
+     ADDED BY THE PROTOTYPE — not yet present in frontend/css/style.css.
+     Every colour below is an alias onto a ramp defined above.
+     ====================================================================== */
+
+  /* --- Severity tokens (scan findings, drift findings) --------------------
+     critical -> danger ramp | warning -> warning ramp
+     info     -> info ramp   | resolved -> neutral ramp                    */
+  --severity-critical-bg: var(--status-danger-bg);
+  --severity-critical-text: var(--status-danger-text);
+  --severity-critical-border: var(--status-danger-border);
+  --severity-critical-dot: var(--status-danger-dot);
+
+  --severity-warning-bg: var(--status-warning-bg);
+  --severity-warning-text: var(--status-warning-text);
+  --severity-warning-border: var(--status-warning-border);
+  --severity-warning-dot: var(--status-warning-dot);
+
+  --severity-info-bg: var(--status-info-bg);
+  --severity-info-text: var(--status-info-text);
+  --severity-info-border: var(--status-info-border);
+  --severity-info-dot: var(--status-info-dot);
+
+  --severity-resolved-bg: var(--status-neutral-bg);
+  --severity-resolved-text: var(--status-neutral-text);
+  --severity-resolved-border: var(--status-neutral-border);
+  --severity-resolved-dot: var(--status-neutral-dot);
+
+  /* --- Traffic-path confidence tokens -------------------------------------
+     high -> success ramp | medium -> warning ramp | low -> danger ramp    */
+  --confidence-high-bg: var(--status-success-bg);
+  --confidence-high-text: var(--status-success-text);
+  --confidence-high-border: var(--status-success-border);
+  --confidence-high-dot: var(--status-success-dot);
+
+  --confidence-medium-bg: var(--status-warning-bg);
+  --confidence-medium-text: var(--status-warning-text);
+  --confidence-medium-border: var(--status-warning-border);
+  --confidence-medium-dot: var(--status-warning-dot);
+
+  --confidence-low-bg: var(--status-danger-bg);
+  --confidence-low-text: var(--status-danger-text);
+  --confidence-low-border: var(--status-danger-border);
+  --confidence-low-dot: var(--status-danger-dot);
+
+  /* --- Spacing scale ----------------------------------------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  /* --- Radii -------------------------------------------------------------
+     NOTE: --radius-md is 8px here and 6px in the app. The prototype value
+     is the locked one; reconcile style.css when Sprints 4-8 build against
+     this design.                                                          */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* --- Wireframe annotation tokens ---------------------------------------
+     A muted amber-brown deliberately DISTINCT from --status-warning-* so a
+     reviewer can never mistake a mockup note for real warning UI. Used only
+     by WF.annotation() and the prototype banner. Never used for data.     */
+  --anno-bg: #fdf6e3;
+  --anno-border: #d9b382;
+  --anno-text: #6b4b16;
+  --anno-accent: #b07d2b;
+}
+
+/* --- Dark Theme (carried over unchanged from frontend/css/style.css) ------
+   The prototype ships light-mode only, but the overrides are carried so the
+   token vocabulary stays identical between prototype and app.            */
+[data-theme="dark"] {
+  --bg-app: #090d16;
+  --bg-surface: #111827;
+  --bg-surface-alt: #1a2234;
+  --bg-surface-hover: #242f46;
+  --bg-sidebar: #0b1120;
+  --bg-sidebar-hover: #162035;
+  --bg-sidebar-active: #1e293b;
+  --bg-header: #111827;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-inverse: #0f172a;
+
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --border-sidebar: #1e293b;
+
+  --status-success-bg: rgba(16, 185, 129, 0.12);
+  --status-success-text: #34d399;
+  --status-success-border: rgba(16, 185, 129, 0.25);
+
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-text: #fbbf24;
+  --status-warning-border: rgba(245, 158, 11, 0.25);
+
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-text: #f87171;
+  --status-danger-border: rgba(239, 68, 68, 0.25);
+
+  --status-info-bg: rgba(59, 130, 246, 0.12);
+  --status-info-text: #60a5fa;
+  --status-info-border: rgba(59, 130, 246, 0.25);
+
+  --status-neutral-bg: rgba(148, 163, 184, 0.12);
+  --status-neutral-text: #94a3b8;
+  --status-neutral-border: rgba(148, 163, 184, 0.25);
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.6);
+
+  --anno-bg: rgba(176, 125, 43, 0.14);
+  --anno-border: rgba(176, 125, 43, 0.42);
+  --anno-text: #e0b76a;
+  --anno-accent: #d9b382;
+}
