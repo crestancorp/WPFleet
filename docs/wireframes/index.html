@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe Prototype — Index</title>
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/components.css" />
+  <link rel="stylesheet" href="assets/shell.css" />
+  <style>
+    .wrap { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-6) var(--space-8); }
+    .hero { margin-bottom: var(--space-7); }
+    .hero h1 { font-size: 28px; margin-bottom: var(--space-2); }
+    .hero .lede { color: var(--text-secondary); max-width: 82ch; font-size: 15px; }
+    .hero .meta { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-4); font-size: 12px; color: var(--text-muted); }
+    .group { margin-bottom: var(--space-7); }
+    .group-title {
+      font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--text-muted); padding-bottom: var(--space-2); margin-bottom: var(--space-4);
+      border-bottom: 2px solid var(--border-subtle);
+    }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
+    .card {
+      display: flex; flex-direction: column; gap: var(--space-2);
+      padding: var(--space-4) var(--space-5);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--primary-500);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
+      color: var(--text-primary);
+      transition: box-shadow var(--transition-speed), transform var(--transition-speed);
+    }
+    .card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: translateY(-2px); }
+    .card-head { display: flex; align-items: center; gap: var(--space-3); }
+    .card-name { font-size: 15px; font-weight: 700; }
+    .card-file { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .card-purpose { font-size: 13px; color: var(--text-secondary); }
+    .card-auth { border-left-color: var(--status-neutral-dot); }
+    .signoff { margin-top: var(--space-8); }
+    .signoff-list { display: flex; flex-direction: column; }
+    .signoff-row {
+      display: flex; align-items: center; gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13px;
+    }
+    .signoff-row:last-child { border-bottom: none; }
+    .signoff-row code { flex: none; min-width: 210px; }
+    .signoff-row .purpose { flex: 1; color: var(--text-secondary); font-size: 12px; }
+    .status-pending {
+      padding: var(--space-1) var(--space-3);
+      border: 1px solid var(--anno-border);
+      border-radius: var(--radius-full);
+      background: var(--anno-bg);
+      color: var(--anno-text);
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body data-index="true">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div class="wrap">
+    <div class="hero">
+      <h1>WPFleet UI Prototype</h1>
+      <p class="lede">
+        <strong>This is the locked design reference for Sprints 4&ndash;8.</strong> Every screen of the product exists here
+        as a static, clickable mockup with realistic canned data. From Sprint 4 onward, a UI task references a wireframe
+        <em>by name</em> rather than designing a screen from scratch &mdash; that is the entire point of this sprint.
+      </p>
+      <div class="meta">
+        <span>16 screens</span>
+        <span>12 components</span>
+        <span>No backend, no build step, no network</span>
+        <span>Opens from <code>file://</code></span>
+        <span>Verified by <code>check_wireframes.py</code></span>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Overview</div>
+      <div class="cards" id="g-overview"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Fleet &amp; Infrastructure</div>
+      <div class="cards" id="g-fleet"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Operations</div>
+      <div class="cards" id="g-ops"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Promotion</div>
+      <div class="cards" id="g-promo"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">System</div>
+      <div class="cards" id="g-system"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Reference</div>
+      <div class="cards" id="g-ref"></div>
+    </div>
+
+    <div class="signoff">
+      <div class="group-title">Operator sign-off checklist</div>
+      <div id="signoff-note"></div>
+      <div class="wf-panel" style="padding: 0; margin-top: var(--space-4)">
+        <div class="signoff-list" id="signoff-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/components.js"></script>
+  <script src="assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // Every screen file that exists in screens/, with a one-line purpose.
+    const SCREENS = {
+      overview: [
+        { file: 'dashboard.html', name: 'Dashboard', icon: 'home',
+          purpose: 'All 14 PRD §9.11 panels, with critical drift as the loudest element on the page.' },
+        { file: 'setup.html', name: 'Workspace Setup', icon: 'settings',
+          purpose: 'The 5-step wizard: account and region, permission check, ALB identification, classification confirmation, DNS zones.' },
+      ],
+      fleet: [
+        { file: 'instances.html', name: 'EC2 Instances', icon: 'server',
+          purpose: 'Instance inventory with a queued discovery job, an absent-but-retained row, and a permission-gap banner.' },
+        { file: 'sites.html', name: 'WordPress Sites', icon: 'globe',
+          purpose: 'Site list showing intended environment beside actual placement, so misplacement is visible at a glance.' },
+        { file: 'site-detail.html', name: 'Site Detail', icon: 'globe',
+          purpose: 'One site by its real model fields: identity, runtime, WordPress, database, domains, instance, discovery warnings.' },
+        { file: 'topology.html', name: 'Topology & Drift', icon: 'layers',
+          purpose: 'The nine-layer traffic-path table with confidence, and all 9 drift types grouped critical-first.' },
+      ],
+      ops: [
+        { file: 'scans.html', name: 'Security Scans', icon: 'shield',
+          purpose: 'Four scan types, findings with evidence and false-positive toggles, and the scan-expiry promotion gate.' },
+        { file: 'backups.html', name: 'Backups & Restore', icon: 'archive',
+          purpose: 'Backup history plus the restore modal, which names exactly what it overwrites and requires typed confirmation.' },
+      ],
+      promo: [
+        { file: 'promotions.html', name: 'Promotions', icon: 'arrowUp',
+          purpose: 'Plan list covering 9 of the 17 canonical states, filterable by status and direction.' },
+        { file: 'promotion-create.html', name: 'New Plan', icon: 'arrowUp',
+          purpose: 'The plan builder. Direction is derived from the two sites, and the gates change with it.' },
+        { file: 'promotion-review.html', name: 'Plan Review', icon: 'lock',
+          purpose: 'The immutable plan with its precondition checklist, one deliberately failing, and the MFA approval gate.' },
+        { file: 'promotion-detail.html', name: 'Promotion Detail', icon: 'activity',
+          purpose: 'Live execution across all 17 steps, in four variants including dry run and awaiting-external-DNS.' },
+      ],
+      system: [
+        { file: 'jobs.html', name: 'Job Engine', icon: 'activity',
+          purpose: 'Current and historical jobs, failures needing a decision, restart recovery, and recorded permission gaps.' },
+        { file: 'audit.html', name: 'Audit Log', icon: 'file',
+          purpose: 'Filterable append-only log with real action names, UTC offsets, and JSON/CSV export.' },
+      ],
+      auth: [
+        { file: 'login.html', name: 'Sign In', icon: 'lock',
+          purpose: 'Centred sign-in whose rejected and locked variants are deliberately indistinguishable.' },
+        { file: 'mfa.html', name: 'MFA Challenge', icon: 'shield',
+          purpose: 'TOTP entry with invalid-code and lockout variants and a 5-attempt meter.' },
+      ],
+      ref: [
+        { file: 'components.html', name: 'Component Gallery', icon: 'layers', root: true,
+          purpose: 'All 12 components in every state. This page is the component inventory.' },
+        { file: '_template.html', name: 'Screen Template', icon: 'file', root: true,
+          purpose: 'The skeleton every screen was copied from. Start here when adding a screen.' },
+      ],
+    };
+
+    function card(s) {
+      const href = s.root ? s.file : 'screens/' + s.file;
+      return '<a class="card' + (s.auth ? ' card-auth' : '') + '" href="' + href + '">' +
+        '<div class="card-head">' + WF.icon(s.icon, 18) +
+          '<span class="card-name">' + s.name + '</span></div>' +
+        '<div class="card-file">' + href + '</div>' +
+        '<div class="card-purpose">' + s.purpose + '</div>' +
+      '</a>';
+    }
+
+    document.getElementById('g-overview').innerHTML = SCREENS.overview.map(card).join('');
+    document.getElementById('g-fleet').innerHTML = SCREENS.fleet.map(card).join('');
+    document.getElementById('g-ops').innerHTML = SCREENS.ops.map(card).join('');
+    document.getElementById('g-promo').innerHTML = SCREENS.promo.map(card).join('');
+    document.getElementById('g-system').innerHTML = SCREENS.system.map(card).join('') +
+      SCREENS.auth.map(function (s) { return card(Object.assign({}, s, { auth: true })); }).join('');
+    document.getElementById('g-ref').innerHTML = SCREENS.ref.map(card).join('');
+
+    /* ---- sign-off checklist ---- */
+    const ALL = SCREENS.overview.concat(SCREENS.fleet, SCREENS.ops, SCREENS.promo,
+                                        SCREENS.system, SCREENS.auth)
+      .sort(function (a, b) { return a.file < b.file ? -1 : 1; });
+
+    document.getElementById('signoff-note').innerHTML =
+      WF.annotation('<strong>Sign-off has NOT happened yet.</strong> These boxes are unchecked because no operator has ' +
+        'walked the prototype. Ticking them here changes nothing on its own — the sign-off that counts is the row ' +
+        'recorded in <code>backend/tests/RESULTS.md</code>, and it must record what actually took place. A checklist ' +
+        'pre-ticked by the person who built the thing is not a review.');
+
+    document.getElementById('signoff-list').innerHTML = ALL.map(function (s) {
+      return '<label class="signoff-row">' +
+        '<input type="checkbox" />' +
+        '<code>screens/' + s.file + '</code>' +
+        '<span class="purpose">' + s.name + ' — reviewed in all five states</span>' +
+        '<span class="status-pending">pending</span>' +
+      '</label>';
+    }).join('');
+  </script>
+</body>
+</html>

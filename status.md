@@ -1,7 +1,7 @@
 # WPFleet — Execution Status
 
 **Last Updated:** 2026-08-15
-**Current Phase:** Sprint 3 — **IN PROGRESS** (UI wireframes & prototype lock) per [`sprint_plan.md`](sprint_plan.md). Task list: [`sprint3_tasks.md`](sprint3_tasks.md)
+**Current Phase:** Sprint 3 — **BUILD COMPLETE, AWAITING OPERATOR SIGN-OFF**. Next: Sprint 4 (WordPress discovery) per [`sprint_plan.md`](sprint_plan.md). Task list: [`sprint3_tasks.md`](sprint3_tasks.md)
 
 ---
 
@@ -10,11 +10,25 @@
 | Property | Value |
 |---|---|
 | **Active Subagents** | 0 |
-| **Current Task(s) In Progress** | T4 — Login + MFA challenge |
-| **Completed Tasks (Sprint 3)** | T1, T2, T3 |
-| **Lock / Busy State** | BUSY — main session executing screen tasks |
-| **Test Suite** | **581 passed, 0 failed** (must stay unchanged; Sprint 3 touches no Python app code) |
-| **Wireframe Checker** | `python docs/wireframes/check_wireframes.py` — **exit 0**, 15 checks passed |
+| **Current Task(s) In Progress** | None — T1–T15 all built |
+| **Completed Tasks (Sprint 3)** | T1–T15 (all 15) |
+| **Lock / Busy State** | IDLE — blocked on a human, not on the system |
+| **Test Suite** | **581 passed, 0 failed** — identical to the Sprint 2 close-out, confirming this sprint touched no application code |
+| **Wireframe Checker** | `python docs/wireframes/check_wireframes.py --strict-nav` — **exit 0**, 166 checks passed, 0 failed |
+| **Prototype** | 16 screens · 12 components · 18 pages walked · 178 links, 0 dead · 0 runtime errors |
+| **⚠ Operator Sign-Off** | **PENDING — not done.** Sprint 3 is not closed until a human walks the prototype and the sign-off is recorded in `backend/tests/RESULTS.md` |
+
+---
+
+## Sprint 3 Exit Criteria
+
+| Criterion | State |
+|---|---|
+| Operator walks the prototype end to end and signs off; sign-off recorded in RESULTS.md | **NOT MET — pending a human** |
+| Every subsequent UI task can reference a wireframe by name rather than describing a screen from scratch | Met — 16 screens, rule documented in `docs/wireframes/README.md` |
+| No change to `frontend/` or `backend/` — verified by the unchanged 581-test suite | Met — suite at 581; `git diff` over the sprint shows the only file changed outside `docs/wireframes/` is `backend/tests/RESULTS.md` |
+
+**What is needed to close Sprint 3:** open [`docs/wireframes/index.html`](docs/wireframes/index.html) in a browser, walk every screen, flip each through `default / loading / empty / error / forbidden` using the switcher at the bottom right, and record the outcome as a new row in `backend/tests/RESULTS.md`. The checklist in `index.html` is deliberately unticked — a checklist pre-ticked by the agent that built the prototype is not a review.
 
 ---
 
@@ -26,18 +40,18 @@
 | **T1** | Design tokens (`assets/tokens.css`) | — | Completed | 98 tokens extracted from `frontend/css/style.css` v1.0.0 + severity/confidence/spacing/radius/annotation additions, every one aliasing an existing ramp. All var() refs resolve; no empty values. |
 | **T2** | Component library + gallery | T1 | Completed | 12 components on a global `WF`; `components.html` renders each in every state (17 promotion states, 4 severities, 3 confidence levels, populated + empty table, all 5 step statuses, open + closed modal). Zero console messages, zero hardcoded colours. |
 | **T3** | Page shell, universal states, checker | T2 | Completed | Shell carries all 4 sidebar groups and all 10 routes rewritten for `file://`; persistent banner is static markup so it survives a JS failure; 4 universal states + `default` all render distinct content; `check_wireframes.py` exits 0 and was proven to FAIL on a deliberately broken screen (8/8 rules fired). |
-| **T4** | Login + MFA challenge | T3 | In Progress | |
-| **T5** | Workspace setup wizard | T3 | Not Started | |
-| **T6** | Dashboard | T3 | Not Started | |
-| **T7** | EC2 instances | T3 | Not Started | |
-| **T8** | Sites list + site detail | T3 | Not Started | |
-| **T9** | Topology + drift | T3 | Not Started | |
-| **T10** | Scans | T3 | Not Started | |
-| **T11** | Backups + restore | T3 | Not Started | |
-| **T12** | Promotions list + create plan | T3 | Not Started | |
-| **T13** | Plan review + promotion detail | T3 | Not Started | |
-| **T14** | Jobs + audit log | T3 | Not Started | |
-| **T15** | Prototype index + sign-off | T4–T14 | Not Started | |
+| **T4** | Login + MFA challenge | T3 | Completed | `login.html`, `mfa.html`. Rejected-credentials and locked-account variants render a byte-identical message — asserted, so the sign-in page can never become an account-existence oracle. |
+| **T5** | Workspace setup wizard | T3 | Completed | `setup.html`. 5 steps + review, all 6 asserted to render. Step 4 carries a deliberately ambiguous row proposed as `unknown`, because the heuristic does not guess on contradictory evidence. |
+| **T6** | Dashboard | T3 | Completed | `dashboard.html`. Rendered panel numbers asserted to be exactly [1..14] per PRD §9.11. Critical drift carries the largest type on the page and sits above the fold. Panel 12 rendered as deferred, not omitted. |
+| **T7** | EC2 instances | T3 | Completed | `instances.html`. Queued job shows `pending` (202 + runner), absent instance greyed to 0.55 opacity but never deleted, permission-gap banner with a copy-pasteable policy. |
+| **T8** | Sites list + site detail | T3 | Completed | `sites.html`, `site-detail.html`. All 19 real `WordPressSite`/`Domain` column names asserted present, so later sprints cannot inherit an invented field. Propose-vs-confirm shown live on `php_version`. |
+| **T9** | Topology + drift | T3 | Completed | `topology.html`. Nine-layer path table asserted in exact order; all 9 drift types at fixed severities, critical first; inferred and contradicting layers marked in the cell itself. |
+| **T10** | Scans | T3 | Completed | `scans.html`. Four scan types, webshell + core-checksum findings with evidence, false-positive toggles, and the scan-expiry gate as the loudest element on the page. |
+| **T11** | Backups + restore | T3 | Completed | `backups.html`. Restore modal names doc root, database and rollback path; typed confirmation asserted to arm the button only on an exact match. Checksum-mismatch backup has Restore disabled with the reason on the row. |
+| **T12** | Promotions list + create plan | T3 | Completed | `promotions.html`, `promotion-create.html`. 9 distinct states rendered; changing the source was asserted to flip the derived direction, re-filter the target list and swap the gate badges. |
+| **T13** | Plan review + promotion detail | T3 | Completed | `promotion-review.html`, `promotion-detail.html`. One precondition genuinely fails and Approve/Execute are disabled while Dry Run stays open. All 17 steps in exact order across 4 variants; Rollback asserted disabled pre-mutation. |
+| **T14** | Jobs + audit log | T3 | Completed | `jobs.html`, `audit.html`. Restart-recovered job with its real reason string; permission gaps as structured data. Append-only verified by enumerating every control on the page and finding no edit/delete affordance. |
+| **T15** | Prototype index + sign-off | T4–T14 | **Built; sign-off PENDING** | `index.html`, `README.md`. Scripted end-to-end walk: 18 pages, 178 links, 0 dead, 0 runtime errors, 17/18 render all five states. Backend suite unchanged at 581. **No operator has reviewed it.** |
 
 ---
 
