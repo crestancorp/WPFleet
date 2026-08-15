@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Dashboard</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    /* The critical-drift panel is deliberately the loudest element on the
+       page. Everything else is a card; this one is a full-width banner
+       above the fold with the danger ramp behind it. */
+    .drift-hero {
+      display: flex;
+      align-items: center;
+      gap: var(--space-5);
+      padding: var(--space-5) var(--space-6);
+      margin-bottom: var(--space-5);
+      border: 2px solid var(--severity-critical-border);
+      border-left: 8px solid var(--severity-critical-dot);
+      border-radius: var(--radius-md);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+    }
+    .drift-hero-count { font-size: 52px; font-weight: 800; line-height: 1; }
+    .drift-hero-body { flex: 1; }
+    .drift-hero-title { font-size: 17px; font-weight: 800; margin-bottom: var(--space-1); }
+    .drift-hero-list { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-mono); font-size: 12px; }
+    .panel-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; margin-right: var(--space-2);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-alt); color: var(--text-muted);
+      font-size: 10px; font-weight: 700;
+    }
+    .mini-list { display: flex; flex-direction: column; gap: var(--space-2); }
+    .mini-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+    .mini-row:last-child { border-bottom: none; }
+    .mini-row .wf-muted { font-size: 12px; }
+    .bar { display: flex; height: 10px; border-radius: var(--radius-full); overflow: hidden; background: var(--bg-surface-alt); margin: var(--space-3) 0 var(--space-2); }
+    .bar i { display: block; height: 100%; }
+    .bar-prod { background: var(--status-success-dot); }
+    .bar-dev { background: var(--status-info-dot); }
+    .bar-unknown { background: var(--status-neutral-dot); }
+    .legend { display: flex; gap: var(--space-4); font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+    .legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
+    .legend i { width: 10px; height: 10px; border-radius: var(--radius-sm); }
+    .is-deferred { opacity: 0.72; border-style: dashed; }
+  </style>
+</head>
+<body data-screen="dashboard">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // technical_decisions.md §6: us-west-2, ~65 sites over ~5 EC2 instances
+    // (1x~50, 1x~6, 1x~7, 3x dedicated), prod DB proddb.qiaws.edu, mixed
+    // hardened/legacy runtime models.
+    const DATA = {
+      workspace: { account_id: '123456789012', region: 'us-west-2', configured_at: '2026-08-14T21:40:03+00:00' },
+
+      instances: { total: 5, ssm_online: 4, ssm_offline: 1, absent: 1 },
+
+      albs: [
+        { name: 'ucsdh-prod-alb', env: 'prod', state: 'healthy', targets_healthy: 12, targets_total: 12, rules: 26 },
+        { name: 'ucsdh-dev-alb', env: 'dev', state: 'unhealthy', targets_healthy: 7, targets_total: 8, rules: 12 },
+      ],
+
+      sites: { total: 65, intended_prod: 38, intended_dev: 25, intended_unknown: 2,
+               placed_prod: 36, placed_dev: 26, placed_mismatch: 3 },
+
+      placement: [
+        { instance: 'wp-prod-shared-01', kind: 'shared', sites: 50, runtime: 'legacy (www-data)', rds: 'proddb.qiaws.edu' },
+        { instance: 'wp-dev-shared-01', kind: 'shared', sites: 6, runtime: 'hardened (per-site FPM)', rds: 'devdb-01' },
+        { instance: 'wp-dev-shared-02', kind: 'shared', sites: 7, runtime: 'legacy (www-data)', rds: 'devdb-01' },
+        { instance: 'wp-prod-dedicated-a', kind: 'dedicated', sites: 1, runtime: 'hardened (per-site FPM)', rds: 'proddb.qiaws.edu' },
+        { instance: 'app-legacy-02', kind: 'shared', sites: 1, runtime: 'legacy (www-data)', rds: 'proddb.qiaws.edu' },
+      ],
+
+      routing: { resolved_high: 51, resolved_medium: 9, resolved_low: 5, no_rule: 2 },
+
+      drift_critical: [
+        { type: 'prod_on_dev_alb', domain: 'neuro.ucsdhealth.org', detail: 'resolves to ucsdh-dev-alb' },
+        { type: 'prod_on_dev_ec2', domain: 'cardiology.ucsdhealth.org', detail: 'served from wp-dev-shared-02' },
+        { type: 'prod_on_dev_rds', domain: 'ortho.ucsdhealth.org', detail: 'wp-config points at devdb-01' },
+      ],
+      drift_other: { warning: 6, info: 4, unresolved_mappings: 2 },
+
+      discovery: [
+        { site: 'som-pathology-prod', age: '19 days', status: 'stale' },
+        { site: 'ucsdh-legacy-clinic', age: '31 days', status: 'stale' },
+        { site: 'peds-research-dev', age: 'last run failed', status: 'failed' },
+      ],
+
+      scans: { clean: 44, findings: 9, expired: 12, never_scanned: 0, critical_findings: 2 },
+
+      promotions: { awaiting_approval: 2, approved_ready: 1, blocked_by_scan: 3, running: 1 },
+
+      dns_waiting: [
+        { plan: 'PP-2026-0043', domain: 'neuro.ucsdhealth.org', owner: 'UCSD Health Network Services', submitted: '2026-08-15T09:12:00+00:00', lead_time: '2 business days' },
+      ],
+
+      jobs: { running: 1, pending: 2, failed_24h: 2, completed_24h: 17 },
+      failures: [
+        { id: 'JOB-3391', type: 'promotion.execute', reason: 'post_activation_check returned HTTP 502', when: '2026-08-15T13:58:11+00:00' },
+        { id: 'JOB-3387', type: 'scan.run', reason: 'SSM command timed out after 600s on wp-dev-shared-02', when: '2026-08-15T11:20:44+00:00' },
+      ],
+
+      audit: [
+        { ts: '2026-08-15T14:21:07+00:00', actor: 'aq-operator', action: 'instance.confirm', resource: 'i-0b7e2d54a1c93f60' },
+        { ts: '2026-08-15T14:02:11+00:00', actor: 'aq-operator', action: 'job.completed', resource: 'JOB-3390' },
+        { ts: '2026-08-15T13:58:11+00:00', actor: 'system', action: 'job.failed', resource: 'JOB-3391' },
+        { ts: '2026-08-15T13:40:55+00:00', actor: 'aq-operator', action: 'auth.mfa_verify', resource: 'aq-operator' },
+        { ts: '2026-08-15T13:40:31+00:00', actor: 'aq-operator', action: 'auth.login', resource: 'aq-operator' },
+      ],
+    };
+
+    function panel(n, title, bodyHtml, extraClass) {
+      return '<div class="wf-panel ' + (extraClass || '') + '">' +
+        '<div class="wf-panel-head"><div class="wf-panel-title">' +
+          '<span class="panel-num">' + n + '</span>' + title + '</div></div>' +
+        bodyHtml + '</div>';
+    }
+
+    function miniList(rows) {
+      return '<div class="mini-list">' + rows.map(function (r) {
+        return '<div class="mini-row"><div>' + r.left + '</div><div>' + r.right + '</div></div>';
+      }).join('') + '</div>';
+    }
+
+    function renderDashboard() {
+      const d = DATA;
+
+      /* --- top stat tiles --- */
+      const tiles = '<div class="wf-grid wf-grid-4" style="margin-bottom: var(--space-5)">' +
+        WF.card({ title: 'WordPress sites', value: d.sites.total, subtitle: d.instances.total + ' EC2 instances', icon: 'globe' }) +
+        WF.card({ title: 'Critical drift', value: d.drift_critical.length, subtitle: 'production traffic on dev infrastructure', tone: 'critical', badge: { status: 'failed', label: 'act now' } }) +
+        WF.card({ title: 'SSM coverage', value: d.instances.ssm_online + ' of ' + d.instances.total, subtitle: '1 instance not reporting', tone: 'warning', icon: 'server' }) +
+        WF.card({ title: 'Scans expired', value: d.scans.expired, subtitle: 'these sites cannot be promoted to prod', tone: 'warning', icon: 'shield' }) +
+      '</div>';
+
+      /* --- 7. critical drift, the loudest element on the page --- */
+      const driftHero = '<div class="drift-hero">' +
+        '<div class="drift-hero-count">' + d.drift_critical.length + '</div>' +
+        '<div class="drift-hero-body">' +
+          '<div class="drift-hero-title">Critical environment drift — production traffic is on development infrastructure right now</div>' +
+          '<div>Severity drives ordering everywhere in this product. These three outrank everything else on this page.</div>' +
+          '<div class="drift-hero-list">' + d.drift_critical.map(function (x) {
+            return '<div>' + WF.severityChip('critical') + ' <code>' + x.type + '</code> — ' + x.domain + ' ' + x.detail + '</div>';
+          }).join('') + '</div>' +
+        '</div>' +
+        '<a class="wf-btn wf-btn-danger" href="topology.html">Open Topology &amp; Drift</a>' +
+      '</div>';
+
+      /* --- the 14 panels of PRD §9.11 --- */
+      const panels =
+        panel(1, 'Workspace', '<dl class="wf-dl">' +
+          '<dt>Account</dt><dd><code>' + d.workspace.account_id + '</code></dd>' +
+          '<dt>Region</dt><dd><code>' + d.workspace.region + '</code></dd>' +
+          '<dt>Configured</dt><dd>' + d.workspace.configured_at + '</dd>' +
+          '<dt>Boundary</dt><dd>Every AWS call is scoped to this pair. Out-of-scope resources are rejected, not imported.</dd>' +
+          '</dl>') +
+
+        panel(2, 'EC2 &amp; SSM coverage', miniList([
+          { left: 'Instances discovered', right: '<strong>' + d.instances.total + '</strong>' },
+          { left: 'SSM agent online', right: WF.statusBadge('online', d.instances.ssm_online + ' online') },
+          { left: 'SSM not reporting', right: WF.statusBadge('offline', d.instances.ssm_offline + ' offline') },
+          { left: 'No longer returned by AWS', right: WF.statusBadge('absent', d.instances.absent + ' absent') },
+        ]) + '<div class="wf-section-sub" style="margin-top: var(--space-3)">An <code>absent</code> instance is retained, ' +
+          'never deleted — see <a href="instances.html">EC2 Instances</a>.</div>') +
+
+        panel(3, 'ALB health', WF.table({
+          columns: [
+            { key: 'name', label: 'Load balancer', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'env', label: 'Env', render: function (v) { return WF.statusBadge(v); } },
+            { key: 'state', label: 'Health', render: function (v) { return WF.statusBadge(v); } },
+            { key: 'targets_healthy', label: 'Targets', render: function (v, r) { return v + ' / ' + r.targets_total; } },
+            { key: 'rules', label: 'Rules' },
+          ],
+          rows: d.albs,
+        })) +
+
+        panel(4, 'Site inventory — intended vs actual', (function () {
+          const s = d.sites;
+          return '<div class="legend"><span><i class="bar-prod"></i>prod ' + s.intended_prod + '</span>' +
+            '<span><i class="bar-dev"></i>dev ' + s.intended_dev + '</span>' +
+            '<span><i class="bar-unknown"></i>unknown ' + s.intended_unknown + '</span></div>' +
+            '<div class="bar">' +
+              '<i class="bar-prod" style="width:' + (s.intended_prod / s.total * 100) + '%"></i>' +
+              '<i class="bar-dev" style="width:' + (s.intended_dev / s.total * 100) + '%"></i>' +
+              '<i class="bar-unknown" style="width:' + (s.intended_unknown / s.total * 100) + '%"></i>' +
+            '</div>' +
+            miniList([
+              { left: 'Intended prod, actually on prod', right: '<strong>' + (s.intended_prod - s.placed_mismatch) + '</strong>' },
+              { left: 'Intended prod, actually on dev', right: WF.severityChip('critical') + ' <strong>' + s.placed_mismatch + '</strong>' },
+              { left: 'Intended dev, actually on dev', right: '<strong>' + s.intended_dev + '</strong>' },
+              { left: 'Intended environment unknown', right: WF.statusBadge('unknown', s.intended_unknown + ' sites') },
+            ]);
+        }())) +
+
+        panel(5, 'Shared vs dedicated EC2 / RDS', WF.table({
+          columns: [
+            { key: 'instance', label: 'Instance', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'kind', label: 'Placement', render: function (v) { return WF.statusBadge(v === 'shared' ? 'info' : 'confirmed', v); } },
+            { key: 'sites', label: 'Sites' },
+            { key: 'runtime', label: 'Runtime model' },
+            { key: 'rds', label: 'RDS' },
+          ],
+          rows: d.placement,
+        })) +
+
+        panel(6, 'End-to-end domain routing', miniList([
+          { left: 'Paths resolved with high confidence', right: WF.confidenceBadge('high') + ' ' + d.routing.resolved_high },
+          { left: 'Some layers inferred', right: WF.confidenceBadge('medium') + ' ' + d.routing.resolved_medium },
+          { left: 'Gaps or contradictions', right: WF.confidenceBadge('low') + ' ' + d.routing.resolved_low },
+          { left: 'Domains with no matching ALB rule', right: WF.severityChip('warning') + ' ' + d.routing.no_rule },
+        ]) + '<div class="wf-section-sub" style="margin-top: var(--space-3)">Full path table on ' +
+          '<a href="topology.html">Topology &amp; Drift</a>.</div>') +
+
+        panel(7, 'Drift &amp; unresolved mappings', miniList([
+          { left: WF.severityChip('critical') + ' Critical', right: '<strong>' + d.drift_critical.length + '</strong>' },
+          { left: WF.severityChip('warning') + ' Warning', right: '<strong>' + d.drift_other.warning + '</strong>' },
+          { left: WF.severityChip('info') + ' Info', right: '<strong>' + d.drift_other.info + '</strong>' },
+          { left: 'Unresolved mappings', right: '<strong>' + d.drift_other.unresolved_mappings + '</strong>' },
+        ])) +
+
+        panel(8, 'Outdated or failed discovery', WF.table({
+          columns: [
+            { key: 'site', label: 'Site', render: function (v) { return '<a href="site-detail.html">' + v + '</a>'; } },
+            { key: 'age', label: 'Last successful run' },
+            { key: 'status', label: 'Status', render: function (v) { return WF.statusBadge(v); } },
+          ],
+          rows: d.discovery,
+        })) +
+
+        panel(9, 'Malware findings &amp; scan status', miniList([
+          { left: 'Sites clean at last scan', right: WF.statusBadge('passed', d.scans.clean + ' clean') },
+          { left: 'Sites with open findings', right: WF.severityChip('critical') + ' ' + d.scans.critical_findings + ' critical of ' + d.scans.findings },
+          { left: 'Scans expired (block prod promotion)', right: WF.statusBadge('expired', d.scans.expired + ' expired') },
+          { left: 'Never scanned', right: d.scans.never_scanned },
+        ]) + '<div class="wf-section-sub" style="margin-top: var(--space-3)">Details on ' +
+          '<a href="scans.html">Security Scans</a>.</div>') +
+
+        panel(10, 'Promotion readiness &amp; approval queue', miniList([
+          { left: 'Awaiting approval', right: WF.statusBadge('awaiting_approval', d.promotions.awaiting_approval + ' plans') },
+          { left: 'Approved, ready to execute', right: WF.statusBadge('approved', d.promotions.approved_ready + ' plan') },
+          { left: 'Blocked — scan expired or failed', right: WF.statusBadge('awaiting_scan', d.promotions.blocked_by_scan + ' plans') },
+          { left: 'Executing now', right: WF.statusBadge('running', d.promotions.running + ' plan') },
+        ])) +
+
+        panel(11, 'Awaiting an external DNS change', WF.table({
+          columns: [
+            { key: 'plan', label: 'Plan', render: function (v) { return '<a href="promotion-detail.html"><code>' + v + '</code></a>'; } },
+            { key: 'domain', label: 'Domain' },
+            { key: 'owner', label: 'Owner' },
+            { key: 'lead_time', label: 'Lead time' },
+          ],
+          rows: d.dns_waiting,
+        }) + '<div class="wf-section-sub" style="margin-top: var(--space-3)">These jobs are not stuck. They are blocked on a ' +
+          'human at another team, and the state says so explicitly.</div>') +
+
+        panel(12, 'New-site requests &amp; provisioning', WF.emptyState({
+          icon: 'inbox',
+          title: 'Deferred — not built in this release',
+          message: 'New-site provisioning, routing-mismatch cleanup and partial-installation cleanup are a post-launch fast-follow.',
+        }) + WF.annotation('<strong>Panel 12 is deferred per PRD §18.1</strong> and technical_decisions.md §7. It is rendered ' +
+          'here, disabled, rather than omitted, so the dashboard layout does not have to be redesigned when provisioning ' +
+          'lands — and so a reviewer can see the gap rather than wonder whether it was forgotten.'), 'is-deferred') +
+
+        panel(13, 'Jobs &amp; failures requiring attention',
+          miniList([
+            { left: 'Running', right: WF.statusBadge('running', d.jobs.running) },
+            { left: 'Pending', right: WF.statusBadge('pending', d.jobs.pending) },
+            { left: 'Failed in the last 24h', right: WF.statusBadge('failed', d.jobs.failed_24h) },
+            { left: 'Completed in the last 24h', right: WF.statusBadge('completed', d.jobs.completed_24h) },
+          ]) +
+          '<div style="margin-top: var(--space-4)">' + WF.table({
+            columns: [
+              { key: 'id', label: 'Job', render: function (v) { return '<a href="jobs.html"><code>' + v + '</code></a>'; } },
+              { key: 'type', label: 'Type' },
+              { key: 'reason', label: 'Failure' },
+            ],
+            rows: d.failures,
+          }) + '</div>') +
+
+        panel(14, 'Recent audit history', WF.table({
+          columns: [
+            { key: 'ts', label: 'Timestamp (UTC)', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'actor', label: 'Actor' },
+            { key: 'action', label: 'Action', render: function (v) { return '<code>' + v + '</code>'; } },
+            { key: 'resource', label: 'Resource' },
+          ],
+          rows: d.audit,
+        }) + '<div class="wf-section-sub" style="margin-top: var(--space-3)">Full, filterable, exportable log on ' +
+          '<a href="audit.html">Audit Log</a>.</div>');
+
+      return tiles + driftHero +
+        WF.annotation('Counts on this page refresh by <strong>polling</strong> — a <code>fetch()</code> every few seconds, ' +
+          'per technical_decisions.md §1. There are no WebSockets anywhere in this product. A panel that has not refreshed ' +
+          'yet shows its last value, not a spinner, so the dashboard never flickers between numbers.') +
+        '<div class="wf-grid wf-grid-2">' + panels + '</div>';
+    }
+
+    WF.initScreen({
+      active: 'dashboard',
+      title: 'Dashboard',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Dashboard' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm">Refresh</button>' +
+               '<a class="wf-btn wf-btn-sm wf-btn-primary" href="instances.html">Run Discovery</a>',
+      empty: {
+        icon: 'inbox',
+        title: 'Nothing discovered yet',
+        message: 'The workspace is configured but no discovery run has completed. Every panel on this dashboard is derived from inventory, so there is nothing to summarise yet.',
+        actionLabel: 'Run Infrastructure Discovery',
+      },
+      errorDetail: 'GET /api/dashboard/summary returned 500. No panel could be populated.',
+      render: renderDashboard,
+    });
+  </script>
+</body>
+</html>
