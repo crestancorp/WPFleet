@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Plan Review</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .immutable-strip {
+      display: flex; align-items: center; gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      margin-bottom: var(--space-5);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+    .sides { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-4); align-items: stretch; }
+    .side { padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+    .side-target { border-color: var(--status-danger-border); }
+    .side-arrow { display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+    .side h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: var(--space-3); }
+    .precond { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
+    .precond:last-child { border-bottom: none; }
+    .precond-body { flex: 1; }
+    .precond-name { font-weight: 600; font-size: 13px; }
+    .precond-detail { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .precond-fail { background: var(--severity-critical-bg); margin: 0 calc(var(--space-3) * -1); padding-left: var(--space-3); padding-right: var(--space-3); border-radius: var(--radius-sm); }
+    .totp-mini { width: 100%; padding: var(--space-3); border: 2px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font-family: var(--font-mono); font-size: 24px; font-weight: 700; letter-spacing: 0.4em; text-align: center; }
+    .blocked-banner {
+      display: flex; align-items: center; gap: var(--space-4);
+      padding: var(--space-4) var(--space-5);
+      border: 2px solid var(--severity-critical-border);
+      border-left: 8px solid var(--severity-critical-dot);
+      border-radius: var(--radius-md);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+      margin-bottom: var(--space-5);
+    }
+  </style>
+</head>
+<body data-screen="promotion-review">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // One precondition deliberately FAILS, so the blocked path is visible.
+    const PLAN = {
+      id: 'PP-2026-0045',
+      status: 'awaiting_approval',
+      direction: 'dev_to_prod',
+      created: '2026-08-15T12:55:40+00:00',
+      generated: '2026-08-15T13:12:19+00:00',
+      generated_by: 'aq-operator',
+      plan_hash: 'sha256:3f1c9b2e77a4…8d05',
+
+      source: { slug: 'ortho-dev', instance: 'wp-dev-shared-01', doc_root: '/var/www/vhosts/ortho-dev/htdocs',
+        runtime: 'hardened', wp_version: '6.5.5', db: 'ortho_dev on devdb-01', files: '2.44 GB', db_size: '318 MB',
+        domains: ['ortho-dev.qiaws.edu'] },
+
+      target: { slug: 'ortho-prod', instance: 'app-legacy-02', doc_root: '/var/www/vhosts/ortho-prod/htdocs',
+        runtime: 'legacy', wp_version: '6.5.5', db: 'ortho_prod on devdb-01', files: '2.51 GB', db_size: '341 MB',
+        domains: ['ortho.ucsdhealth.org'] },
+
+      db_strategy: 'Selective — 9 tables allow, 5 deny',
+      media_strategy: 'sync_missing',
+      exclusions: 6,
+
+      preconditions: [
+        { name: 'Fresh non-expired scan on the source', pass: true,
+          detail: 'SCAN-2026-0812 completed 2026-08-14T03:19:41+00:00, 1 day old, 0 critical findings. Window is 14 days.' },
+        { name: 'Target SSM agent online', pass: true,
+          detail: 'app-legacy-02 last ping 2026-08-15T14:28:03+00:00, agent 3.3.1802.0.' },
+        { name: 'Sufficient disk space on the target', pass: true,
+          detail: '/var/www has 41.2 GB free; the plan needs 2.44 GB staged plus a 2.51 GB rollback backup = 4.95 GB.' },
+        { name: 'No other active promotion on either site', pass: true,
+          detail: 'No plan touching ortho-dev or ortho-prod is in a non-terminal state.' },
+        { name: 'Certificate covers the target domains', pass: false,
+          detail: 'CANNOT VERIFY. elasticloadbalancing:DescribeListenerCertificates is denied for this workspace, so certificate coverage for ortho.ucsdhealth.org could not be evaluated. Recorded as a permission gap on JOB-3390. This is an evidence gap, not a confirmed absence — but a precondition that cannot be evaluated does not pass.' },
+        { name: 'Backup plan defined', pass: true,
+          detail: 'backup_target_files and backup_target_db write to s3://ucsdh-wpfleet-backups/ortho-prod/rollback/<timestamp>/ and are checksum-verified before any mutation.' },
+        { name: 'Rollback plan defined', pass: true,
+          detail: 'Rollback restores the pre-mutation archive and re-points the vhost. Reachable only once mutations have begun.' },
+      ],
+    };
+
+    function sideBlock(title, s, cls) {
+      return '<div class="side ' + (cls || '') + '"><h4>' + title + '</h4>' +
+        '<dl class="wf-dl">' +
+          '<dt>Site</dt><dd><code>' + s.slug + '</code></dd>' +
+          '<dt>Instance</dt><dd><code>' + s.instance + '</code></dd>' +
+          '<dt>Doc root</dt><dd><code>' + s.doc_root + '</code></dd>' +
+          '<dt>Runtime</dt><dd>' + WF.statusBadge(s.runtime) + '</dd>' +
+          '<dt>WordPress</dt><dd>' + s.wp_version + '</dd>' +
+          '<dt>Database</dt><dd><code>' + s.db + '</code></dd>' +
+          '<dt>Files</dt><dd>' + s.files + '</dd>' +
+          '<dt>DB size</dt><dd>' + s.db_size + '</dd>' +
+          '<dt>Domains</dt><dd>' + s.domains.map(function (d) { return '<code>' + d + '</code>'; }).join(', ') + '</dd>' +
+        '</dl></div>';
+    }
+
+    function renderReview() {
+      const failed = PLAN.preconditions.filter(function (p) { return !p.pass; });
+      const passed = PLAN.preconditions.length - failed.length;
+
+      return '' +
+        (failed.length
+          ? '<div class="blocked-banner">' + WF.icon('alert', 32) +
+              '<div><div style="font-size:16px; font-weight:800">Approval is blocked — ' + failed.length +
+                ' precondition failed</div>' +
+              '<div>' + WF.escapeHtml(failed[0].name) + '. Approve and Execute stay disabled until every precondition ' +
+                'passes or a documented exception is recorded against this plan.</div></div>' +
+            '</div>'
+          : '') +
+
+        '<div class="immutable-strip">' + WF.icon('lock', 16) +
+          '<div><strong>This plan is read-only.</strong> It was generated at <code>' + PLAN.generated +
+          '</code> by <code>' + PLAN.generated_by + '</code> and fingerprinted <code>' + PLAN.plan_hash +
+          '</code>. Nothing on this page can be edited — a material change means generating a new plan.</div>' +
+          '<div class="wf-spacer"></div>' + WF.statusBadge(PLAN.status) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          '<div class="sides">' +
+            sideBlock('Source', PLAN.source) +
+            '<div class="side-arrow">' + WF.icon('arrowUp', 28) + '</div>' +
+            sideBlock('Target — will be overwritten', PLAN.target, 'side-target') +
+          '</div>' +
+        '</div>' +
+
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-title" style="margin-bottom: var(--space-3)">Plan parameters</div>' +
+          '<dl class="wf-dl">' +
+            '<dt>Plan ID</dt><dd><code>' + PLAN.id + '</code></dd>' +
+            '<dt>Direction</dt><dd><code>' + PLAN.direction + '</code> — scan gate and approval gate both apply</dd>' +
+            '<dt>Database strategy</dt><dd>' + PLAN.db_strategy + '</dd>' +
+            '<dt>Media strategy</dt><dd><code>' + PLAN.media_strategy + '</code></dd>' +
+            '<dt>File exclusions</dt><dd>' + PLAN.exclusions + ' patterns, including <code>wp-config.php</code></dd>' +
+            '<dt>Runtime change</dt><dd>Target is <code>legacy</code>; <code>configure_runtime</code> will enforce the ' +
+              '<code>hardened</code> model — per-site user, FPM pool and socket</dd>' +
+          '</dl>' +
+        '</div></div>' +
+
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-head"><div>' +
+            '<div class="wf-panel-title">Preconditions</div>' +
+            '<div class="wf-section-sub">' + passed + ' of ' + PLAN.preconditions.length + ' pass. ' +
+              'Evaluated when the plan was generated and re-evaluated at execute time.</div></div></div>' +
+          PLAN.preconditions.map(function (p) {
+            return '<div class="precond' + (p.pass ? '' : ' precond-fail') + '">' +
+              '<div>' + WF.statusBadge(p.pass ? 'passed' : 'failed', p.pass ? 'pass' : 'FAIL') + '</div>' +
+              '<div class="precond-body">' +
+                '<div class="precond-name">' + WF.escapeHtml(p.name) + '</div>' +
+                '<div class="precond-detail">' + WF.escapeHtml(p.detail) + '</div>' +
+              '</div></div>';
+          }).join('') +
+        '</div></div>' +
+
+        WF.annotation('<strong>The failing precondition here is an evidence gap, and it still blocks.</strong> ' +
+          'Certificate coverage for <code>ortho.ucsdhealth.org</code> cannot be evaluated because the workspace lacks ' +
+          '<code>DescribeListenerCertificates</code>. "Cannot verify" is not "no certificate" — but it is also not a ' +
+          'pass. A gate that treated unverifiable as satisfied would be worse than having no gate, because it would ' +
+          'report confidence it does not have.') +
+
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-title" style="margin-bottom: var(--space-3)">Actions</div>' +
+          '<div class="wf-row">' +
+            '<button type="button" class="wf-btn wf-btn-primary" data-open="modal-approve" disabled ' +
+              'title="Blocked: 1 precondition failed">Approve</button>' +
+            '<button type="button" class="wf-btn wf-btn-danger" disabled ' +
+              'title="Blocked: plan is not approved">Execute</button>' +
+            '<button type="button" class="wf-btn" data-open="modal-dryrun">Dry Run</button>' +
+            '<div class="wf-spacer"></div>' +
+            '<button type="button" class="wf-btn" data-open="modal-exception">Record an exception…</button>' +
+            '<a class="wf-btn" href="promotions.html">Back to plans</a>' +
+          '</div>' +
+          '<div class="wf-section-sub" style="margin-top: var(--space-3)">Dry Run stays available while blocked ' +
+            'on purpose — it is non-mutating, and it is the only way to learn whether the rest of the plan is sound ' +
+            'before spending effort on the IAM fix.</div>' +
+        '</div></div>' +
+
+        WF.annotation('<strong>Approving a <code>dev_to_prod</code> plan re-prompts for MFA</strong> even though the ' +
+          'operator is already signed in. The session proves who started it; the code proves who is standing at the ' +
+          'keyboard right now, for this specific irreversible act.') +
+
+        WF.modal({
+          id: 'modal-approve',
+          title: 'Approve plan ' + PLAN.id,
+          confirmLabel: 'Approve and freeze plan',
+          body: '<p>Approving freezes this plan permanently and moves it to <code>approved</code>. ' +
+            'It does <strong>not</strong> execute anything.</p>' +
+            '<dl class="wf-dl" style="margin: var(--space-4) 0">' +
+              '<dt>Plan</dt><dd><code>' + PLAN.id + '</code></dd>' +
+              '<dt>Fingerprint</dt><dd><code>' + PLAN.plan_hash + '</code></dd>' +
+              '<dt>Effect</dt><dd>' + PLAN.target.slug + ' on ' + PLAN.target.instance + ' will be overwritten when ' +
+                'the plan is later executed</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="ap-totp">Authenticator code</label>' +
+            '<input class="totp-mini" id="ap-totp" maxlength="6" inputmode="numeric" placeholder="000000" />' +
+            WF.annotation('The approval is audited with the plan fingerprint. If the plan that later executes does not ' +
+              'match this fingerprint, it is not the plan that was approved.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-dryrun',
+          title: 'Dry run ' + PLAN.id,
+          confirmLabel: 'Start dry run',
+          body: '<p>A dry run executes every non-mutating step and <strong>skips</strong> the five that change the ' +
+            'target:</p>' +
+            '<div class="wf-code-block">activate\nreload_services\npost_activation_check\ndns_check\n' +
+            'post_cutover_validation</div>' +
+            '<p style="margin-top: var(--space-3)">Everything up to and including <code>validate_staged</code> runs for ' +
+            'real: files are packaged and staged, the database is exported and imported into a staging schema, config is ' +
+            'transformed. Nothing the public can reach changes.</p>' +
+            WF.annotation('The dry run is a non-negotiable gate before the first live cutover ' +
+              '(technical_decisions.md §8) and cannot be skipped under any circumstances.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-exception',
+          title: 'Record a precondition exception',
+          confirmLabel: 'Record exception',
+          danger: true,
+          body: '<p>An exception lets a specific failing precondition be bypassed for <strong>this plan only</strong>. ' +
+            'It is audited with the reason and the approving user.</p>' +
+            '<dl class="wf-dl" style="margin: var(--space-4) 0">' +
+              '<dt>Precondition</dt><dd>Certificate covers the target domains</dd>' +
+              '<dt>Why it failed</dt><dd>DescribeListenerCertificates denied — coverage unverifiable</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="exc-reason">Reason (required)</label>' +
+            '<textarea class="wf-input" id="exc-reason" placeholder="e.g. Certificate coverage confirmed out of band by Network Services ticket NS-88214; IAM fix scheduled for 2026-08-18."></textarea>' +
+            WF.annotation('There is deliberately no "skip all preconditions" control. Each exception is recorded ' +
+              'against one named precondition with one reason, so the audit trail says exactly what was waived and why.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'promotions',
+      title: 'Plan Review — PP-2026-0045',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() },
+                   { label: 'Promotions', href: 'promotions.html' },
+                   { label: 'PP-2026-0045' }],
+      empty: {
+        icon: 'inbox',
+        title: 'This plan has not been generated yet',
+        message: 'The plan is still a draft. Generating it resolves inventory, expands exclusions and evaluates preconditions.',
+        actionLabel: 'Generate plan',
+      },
+      errorDetail: 'GET /api/promotions/PP-2026-0045 returned 500. The plan is unchanged and still awaiting approval.',
+      render: renderReview,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-open]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.open); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Promotion Detail</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .status-hero {
+      display: flex; align-items: center; gap: var(--space-5);
+      padding: var(--space-5) var(--space-6);
+      border: 1px solid var(--border-subtle);
+      border-left: 8px solid var(--status-info-dot);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      margin-bottom: var(--space-5);
+    }
+    .status-hero-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+    .status-hero-value { font-size: 30px; font-weight: 800; line-height: 1.1; font-family: var(--font-mono); }
+    .hero-dns { border-left-color: var(--status-warning-dot); }
+    .hero-rollback { border-left-color: var(--severity-critical-dot); }
+    .variant-bar { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); flex-wrap: wrap; }
+    .variant-bar button.is-on { background: var(--primary-600); border-color: var(--primary-600); color: var(--text-inverse); }
+    .dns-panel {
+      border: 2px solid var(--status-warning-border);
+      border-left: 8px solid var(--status-warning-dot);
+      border-radius: var(--radius-md);
+      background: var(--status-warning-bg);
+      color: var(--status-warning-text);
+      padding: var(--space-5);
+      margin-bottom: var(--space-5);
+    }
+    .dns-panel .wf-code-block { background: var(--bg-surface); color: var(--text-primary); }
+    .poll-note { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-muted); }
+    .poll-dot { width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--status-info-dot); animation: wf-pulse 1.4s ease-in-out infinite; }
+  </style>
+</head>
+<body data-screen="promotion-detail">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // WF.PROMOTION_STEPS holds all 17 execution steps in order. Each variant
+    // below assigns a status to each of them.
+    const PLAN = {
+      id: 'PP-2026-0043',
+      source: 'neuro-dev',
+      target: 'neuro-prod',
+      direction: 'dev_to_prod',
+      approved_by: 'aq-operator',
+      approved_at: '2026-08-15T08:41:19+00:00',
+      started_at: '2026-08-15T08:44:02+00:00',
+      poll_seconds: 3,
+    };
+
+    const STEP_LABELS = {
+      lock_source: 'Lock source site',
+      verify_scan: 'Verify scan freshness',
+      validate_target: 'Validate target',
+      backup_target_files: 'Back up target files',
+      backup_target_db: 'Back up target database',
+      package_source: 'Package source files',
+      export_source_db: 'Export source database',
+      stage_files: 'Stage files on target',
+      import_database: 'Import database',
+      transform_config: 'Transform configuration',
+      configure_runtime: 'Configure runtime (enforce hardened)',
+      validate_staged: 'Validate staged site',
+      activate: 'Activate',
+      reload_services: 'Reload services',
+      post_activation_check: 'Post-activation check',
+      dns_check: 'DNS check',
+      post_cutover_validation: 'Post-cutover validation',
+    };
+
+    const STEP_DETAIL = {
+      lock_source: 'neuro-dev placed in maintenance mode at 08:44:11 UTC',
+      verify_scan: 'SCAN-2026-0805 is 2 days old, 0 critical findings; window is 14 days',
+      validate_target: 'app SSM online, 41.2 GB free on /var/www, no competing promotion',
+      backup_target_files: 's3://ucsdh-wpfleet-backups/neuro-prod/rollback/2026-08-15T08-45-02Z/files.tar.zst — 2.51 GB, checksum verified',
+      backup_target_db: 's3://ucsdh-wpfleet-backups/neuro-prod/rollback/2026-08-15T08-45-02Z/database.sql.zst — 341 MB, checksum verified',
+      package_source: '2.44 GB packaged, 6 exclusion patterns applied',
+      export_source_db: '318 MB exported; 9 tables allowed, 5 denied by the selective strategy',
+      stage_files: 'Staged to /var/www/vhosts/neuro-prod/.staging-PP-2026-0043/',
+      import_database: 'Imported into staging schema neuro_prod_staging_0043',
+      transform_config: 'Rewrote siteurl and home, target DB credentials fetched from Secrets Manager, salts regenerated',
+      configure_runtime: 'Created per-site user neuro-prod, FPM pool and socket — target was on the legacy model',
+      validate_staged: 'Staged site returned HTTP 200 on 12 of 12 sampled URLs',
+      activate: 'Swapped document root and reloaded the vhost',
+      reload_services: 'php8.1-fpm and apache2 reloaded',
+      post_activation_check: 'HTTP 200 from the target vhost via its private address',
+      dns_check: 'Waiting for neuro.ucsdhealth.org to resolve to ucsdh-prod-alb',
+      post_cutover_validation: 'Observed production hostname must reach the approved path and pass validation',
+    };
+
+    /* Four views of the same 17 steps. */
+    const VARIANTS = {
+      running: {
+        label: 'Running (live)', state: 'running',
+        statuses: { lock_source: 'completed', verify_scan: 'completed', validate_target: 'completed',
+          backup_target_files: 'completed', backup_target_db: 'completed', package_source: 'completed',
+          export_source_db: 'running' },
+        note: 'Executing step 7 of 17.',
+      },
+      dry_run: {
+        label: 'Dry run', state: 'running',
+        statuses: { lock_source: 'completed', verify_scan: 'completed', validate_target: 'completed',
+          backup_target_files: 'completed', backup_target_db: 'completed', package_source: 'completed',
+          export_source_db: 'completed', stage_files: 'completed', import_database: 'completed',
+          transform_config: 'completed', configure_runtime: 'completed', validate_staged: 'running',
+          activate: 'skipped', reload_services: 'skipped', post_activation_check: 'skipped',
+          dns_check: 'skipped', post_cutover_validation: 'skipped' },
+        note: 'Dry run — the five mutating steps are skipped and nothing the public can reach changes.',
+      },
+      awaiting_external_dns: {
+        label: 'Awaiting external DNS', state: 'awaiting_external_dns',
+        statuses: { lock_source: 'completed', verify_scan: 'completed', validate_target: 'completed',
+          backup_target_files: 'completed', backup_target_db: 'completed', package_source: 'completed',
+          export_source_db: 'completed', stage_files: 'completed', import_database: 'completed',
+          transform_config: 'completed', configure_runtime: 'completed', validate_staged: 'completed',
+          activate: 'completed', reload_services: 'completed', post_activation_check: 'completed',
+          dns_check: 'running' },
+        note: 'The target is live and healthy on its private address. The public hostname still points elsewhere.',
+      },
+      rollback_required: {
+        label: 'Rollback required', state: 'rollback_required',
+        statuses: { lock_source: 'completed', verify_scan: 'completed', validate_target: 'completed',
+          backup_target_files: 'completed', backup_target_db: 'completed', package_source: 'completed',
+          export_source_db: 'completed', stage_files: 'completed', import_database: 'completed',
+          transform_config: 'completed', configure_runtime: 'completed', validate_staged: 'completed',
+          activate: 'completed', reload_services: 'completed', post_activation_check: 'failed' },
+        note: 'post_activation_check returned HTTP 502 after mutations began. The plan is stopped and awaiting a rollback decision.',
+      },
+    };
+
+    const DNS_REQUEST = {
+      domain: 'neuro.ucsdhealth.org',
+      current: 'ALIAS -> ucsdh-dev-alb-1a2b3c.us-west-2.elb.amazonaws.com',
+      required: 'ALIAS -> ucsdh-prod-alb-8c21d9.us-west-2.elb.amazonaws.com',
+      zone: 'ucsdhealth.org',
+      owner: 'UCSD Health Network Services',
+      contact: 'netops@ucsdhealth.org · ticket queue NS',
+      lead_time: '2 business days',
+      submitted_at: '2026-08-15T09:12:00+00:00',
+      ticket: 'NS-88214',
+      propagation: [
+        { resolver: '8.8.8.8 (Google)', observed: 'ucsdh-dev-alb…', match: false },
+        { resolver: '1.1.1.1 (Cloudflare)', observed: 'ucsdh-dev-alb…', match: false },
+        { resolver: '132.239.0.252 (campus)', observed: 'ucsdh-prod-alb…', match: true },
+        { resolver: 'authoritative ns1.ucsdhealth.org', observed: 'ucsdh-prod-alb…', match: true },
+      ],
+    };
+
+    let variant = 'running';
+
+    function steps() {
+      const map = VARIANTS[variant].statuses;
+      return WF.PROMOTION_STEPS.map(function (name) {
+        const status = map[name] || 'pending';
+        return {
+          name: name,
+          label: STEP_LABELS[name],
+          status: status,
+          detail: status === 'pending' ? null
+            : (status === 'skipped' ? 'Skipped — dry run performs no mutating step' : STEP_DETAIL[name]),
+        };
+      });
+    }
+
+    function variantBar() {
+      return '<div class="variant-bar">' + Object.keys(VARIANTS).map(function (k) {
+        return '<button type="button" class="wf-btn wf-btn-sm' + (variant === k ? ' is-on' : '') +
+          '" data-variant="' + k + '">' + VARIANTS[k].label + '</button>';
+      }).join('') + '</div>';
+    }
+
+    function dnsPanel() {
+      const d = DNS_REQUEST;
+      const matched = d.propagation.filter(function (p) { return p.match; }).length;
+      return '<div class="dns-panel">' +
+        '<div style="font-size:16px; font-weight:800; margin-bottom: var(--space-2)">' +
+          'Waiting on an external DNS change</div>' +
+        '<div style="margin-bottom: var(--space-4)">This zone is marked <code>external</code>, so WPFleet ' +
+          '<strong>cannot make this change itself</strong>. It states exactly what to request and then watches for it.</div>' +
+
+        '<div class="wf-code-block">' +
+          'zone     : ' + d.zone + '\n' +
+          'record   : ' + d.domain + '\n' +
+          'current  : ' + d.current + '\n' +
+          'required : ' + d.required + '</div>' +
+
+        '<dl class="wf-dl" style="margin-top: var(--space-4)">' +
+          '<dt>Owner</dt><dd>' + d.owner + '</dd>' +
+          '<dt>Contact</dt><dd>' + d.contact + '</dd>' +
+          '<dt>Expected lead time</dt><dd>' + d.lead_time + '</dd>' +
+          '<dt>Submitted</dt><dd><code>' + d.submitted_at + '</code> · ticket <code>' + d.ticket + '</code> ' +
+            WF.statusBadge('confirmed', 'marked as submitted') + '</dd>' +
+        '</dl>' +
+
+        '<div style="margin-top: var(--space-4)">' +
+          '<div style="font-weight:700; margin-bottom: var(--space-2)">Propagation check — ' + matched + ' of ' +
+            d.propagation.length + ' resolvers see the new record</div>' +
+          WF.table({
+            columns: [
+              { key: 'resolver', label: 'Resolver', width: '40%' },
+              { key: 'observed', label: 'Observed target', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'match', label: 'Matches plan', width: '20%', render: function (v) {
+                return WF.statusBadge(v ? 'passed' : 'pending', v ? 'yes' : 'not yet');
+              } },
+            ],
+            rows: d.propagation,
+          }) +
+        '</div>' +
+
+        '<div class="wf-row" style="margin-top: var(--space-4)">' +
+          '<button type="button" class="wf-btn" data-open="modal-submitted">Mark as Submitted</button>' +
+          '<button type="button" class="wf-btn">Re-check now</button>' +
+          '<span class="poll-note"><span class="poll-dot"></span>re-checked automatically every ' +
+            PLAN.poll_seconds + ' seconds</span>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderDetail() {
+      const v = VARIANTS[variant];
+      const heroClass = variant === 'awaiting_external_dns' ? ' hero-dns'
+        : (variant === 'rollback_required' ? ' hero-rollback' : '');
+      const done = WF.PROMOTION_STEPS.filter(function (n) { return v.statuses[n] === 'completed'; }).length;
+
+      return '' +
+        variantBar() +
+
+        '<div class="status-hero' + heroClass + '">' +
+          '<div>' +
+            '<div class="status-hero-label">Current state</div>' +
+            '<div class="status-hero-value">' + v.state + '</div>' +
+          '</div>' +
+          '<div style="flex:1">' +
+            WF.statusBadge(v.state) +
+            '<div style="margin-top: var(--space-2)">' + WF.escapeHtml(v.note) + '</div>' +
+            '<div class="wf-muted" style="margin-top: var(--space-2); font-size:12px">' +
+              done + ' of ' + WF.PROMOTION_STEPS.length + ' steps completed · plan <code>' + PLAN.id + '</code> · ' +
+              '<code>' + PLAN.source + '</code> → <code>' + PLAN.target + '</code> · approved by ' +
+              PLAN.approved_by + ' at <code>' + PLAN.approved_at + '</code></div>' +
+          '</div>' +
+          '<div class="wf-row">' +
+            '<button type="button" class="wf-btn" data-open="modal-cancel">Cancel</button>' +
+            '<button type="button" class="wf-btn wf-btn-danger" data-open="modal-rollback"' +
+              (variant === 'running' ? ' disabled title="Rollback is unreachable until mutations have begun"' : '') +
+              '>Rollback</button>' +
+          '</div>' +
+        '</div>' +
+
+        (variant === 'awaiting_external_dns' ? dnsPanel() : '') +
+
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-head">' +
+            '<div><div class="wf-panel-title">Execution steps</div>' +
+            '<div class="wf-section-sub">All ' + WF.PROMOTION_STEPS.length + ' steps, in order. These run ' +
+              '<em>inside</em> the <code>running</code> state — they are not states themselves.</div></div>' +
+            '<span class="poll-note"><span class="poll-dot"></span>polling every ' + PLAN.poll_seconds +
+              ' seconds</span>' +
+          '</div>' +
+          WF.stepTimeline(steps()) +
+        '</div></div>' +
+
+        WF.annotation('<strong>The 17 execution steps are not the 17 states.</strong> Every step above runs inside the ' +
+          'single <code>running</code> state; the state machine and the step list are separate vocabularies that happen ' +
+          'to be the same length. Conflating them is the easiest mistake to make from a screenshot, and it would produce ' +
+          'a UI that reports impossible states.') +
+
+        WF.annotation('<strong>A job never reaches <code>completed</code> merely because files and a database were ' +
+          'copied.</strong> The last two steps are the ones that matter: <code>dns_check</code> and ' +
+          '<code>post_cutover_validation</code>. The <em>observed production hostname</em> must resolve to the approved ' +
+          'path and pass validation before the plan is allowed anywhere near <code>completed</code> — and ' +
+          '<code>post_cutover_validation</code> is the only transition into <code>completed</code> that exists ' +
+          '(PRD §9.8). A promotion that copied everything perfectly and left the public hostname pointing at the old ' +
+          'target has not succeeded; it has failed quietly, which is worse.') +
+
+        WF.annotation('<strong>Rollback is only reachable once mutations have begun.</strong> In the ' +
+          '<code>running</code> variant above the Rollback button is disabled: nothing has been changed on the target ' +
+          'yet, so there is nothing to roll back to and Cancel is the correct action. The state machine enforces this — ' +
+          '<code>rollback_required</code> is not reachable from <code>draft</code>, <code>awaiting_scan</code>, ' +
+          '<code>awaiting_approval</code>, <code>approved</code> or <code>queued</code>.') +
+
+        WF.modal({
+          id: 'modal-cancel',
+          title: 'Cancel promotion ' + PLAN.id,
+          confirmLabel: 'Cancel promotion',
+          danger: true,
+          body: '<p>Cancelling stops the plan at its current step and moves it to <code>cancelled</code>.</p>' +
+            '<dl class="wf-dl" style="margin: var(--space-4) 0">' +
+              '<dt>Steps completed</dt><dd>' + done + ' of ' + WF.PROMOTION_STEPS.length + '</dd>' +
+              '<dt>Target state</dt><dd>' + (done >= 13
+                ? 'MUTATED — the target has already been activated. Cancel leaves it in its current state; use Rollback to restore.'
+                : 'Untouched — no mutating step has run, so cancelling leaves the target exactly as it was.') + '</dd>' +
+              '<dt>Source lock</dt><dd>Released, and the maintenance flag cleared</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="cancel-reason">Reason (required)</label>' +
+            '<textarea class="wf-input" id="cancel-reason" placeholder="Why is this being cancelled?"></textarea>',
+        }) +
+
+        WF.modal({
+          id: 'modal-rollback',
+          title: 'Roll back promotion ' + PLAN.id,
+          confirmLabel: 'Roll back target',
+          danger: true,
+          body: '<p>Rollback restores the target from the archives captured <em>before</em> any mutation began.</p>' +
+            '<div class="wf-code-block">files    : s3://ucsdh-wpfleet-backups/neuro-prod/rollback/2026-08-15T08-45-02Z/files.tar.zst\n' +
+            'database : s3://ucsdh-wpfleet-backups/neuro-prod/rollback/2026-08-15T08-45-02Z/database.sql.zst\n' +
+            'checksums: both verified at capture time and re-verified before restore</div>' +
+            '<dl class="wf-dl" style="margin-top: var(--space-4)">' +
+              '<dt>Target</dt><dd><code>' + PLAN.target + '</code> on <code>app-legacy-02</code></dd>' +
+              '<dt>Transition</dt><dd><code>rollback_required</code> → <code>rolling_back</code> → ' +
+                '<code>rolled_back</code></dd>' +
+              '<dt>DNS</dt><dd>Any submitted record change is NOT reverted automatically — external zones are outside ' +
+                'this system\'s control and must be reverted by their owner</dd>' +
+            '</dl>' +
+            '<label class="wf-filter-label" for="rb-reason">Reason (required)</label>' +
+            '<textarea class="wf-input" id="rb-reason" placeholder="e.g. post_activation_check returned 502; reverting to the pre-promotion state."></textarea>' +
+            WF.annotation('<code>rolling_back</code> is the only path to <code>rolled_back</code>, and ' +
+              '<code>rolled_back</code> is terminal.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-submitted',
+          title: 'Mark DNS change as submitted',
+          confirmLabel: 'Mark as submitted',
+          body: '<p>This records that the request has been raised with the zone owner. It does not change any DNS ' +
+            'record — WPFleet cannot write to an external zone.</p>' +
+            '<label class="wf-filter-label" for="dns-ticket">Ticket or reference</label>' +
+            '<input class="wf-input" id="dns-ticket" value="' + DNS_REQUEST.ticket + '" style="margin-bottom: var(--space-3)" />' +
+            '<label class="wf-filter-label" for="dns-when">Submitted at (UTC)</label>' +
+            '<input class="wf-input" id="dns-when" value="' + DNS_REQUEST.submitted_at + '" />' +
+            WF.annotation('The plan then sits in <code>awaiting_external_dns</code> and polls the resolvers. It is not ' +
+              'stuck — it is blocked on a person at another team, and the state says exactly that.'),
+        });
+    }
+
+    WF.initScreen({
+      active: 'promotions',
+      title: 'Promotion PP-2026-0043',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() },
+                   { label: 'Promotions', href: 'promotions.html' },
+                   { label: 'PP-2026-0043' }],
+      actions: '<a class="wf-btn wf-btn-sm" href="promotion-review.html">View approved plan</a>',
+      empty: {
+        icon: 'activity',
+        title: 'This plan has not started',
+        message: 'The plan is approved but no execution has been queued, so there are no step results to show yet.',
+        actionLabel: 'Execute plan',
+      },
+      errorDetail: 'GET /api/promotions/PP-2026-0043/status returned 500. The promotion itself is unaffected; only this view failed to refresh.',
+      render: renderDetail,
+      afterRender: function (page) {
+        page.querySelectorAll('[data-variant]').forEach(function (btn) {
+          btn.addEventListener('click', function () { variant = btn.dataset.variant; WF.setState('default'); });
+        });
+        page.querySelectorAll('[data-open]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.open); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
