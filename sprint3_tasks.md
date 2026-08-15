@@ -1,6 +1,6 @@
 # WPFleet — Sprint 3 Task Breakdown (UI Wireframes & Prototype Lock)
 
-> **File-name note:** this file is named `sprint2_tasks.md` as requested. Its contents decompose **Sprint 3** of [sprint_plan.md](sprint_plan.md) — the UI wireframe & prototype lock. Sprint 2 of that plan (feedback remediation) is already complete: see [sprint1_feedback_resolve.md](sprint1_feedback_resolve.md) and [status.md](status.md).
+> **File-name note:** this file was originally created as `sprint2_tasks.md` and has been renamed to match its contents. It decomposes **Sprint 3** of [sprint_plan.md](sprint_plan.md) — the UI wireframe & prototype lock. Sprint 2 of that plan (feedback remediation) is already complete: see [sprint1_feedback_resolve.md](sprint1_feedback_resolve.md) and [status.md](status.md).
 
 **Goal of this sprint:** lock the complete UI surface as a static clickable prototype before any more screens are coded, so Sprints 4–8 build against an approved design instead of inventing one per feature.
 

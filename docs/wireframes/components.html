@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframes — Component Gallery</title>
+  <link rel="stylesheet" href="assets/tokens.css" />
+  <link rel="stylesheet" href="assets/components.css" />
+  <style>
+    .gal { max-width: 1180px; margin: 0 auto; padding: var(--space-6); }
+    .gal-banner {
+      margin: calc(var(--space-6) * -1) calc(var(--space-6) * -1) var(--space-6);
+      padding: var(--space-3) var(--space-6);
+      background: var(--anno-accent);
+      color: var(--text-inverse);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .gal h1 { font-size: 24px; margin-bottom: var(--space-2); }
+    .gal .lede { color: var(--text-secondary); max-width: 78ch; margin-bottom: var(--space-6); }
+    .gal section { margin-bottom: var(--space-8); }
+    .gal h2 {
+      font-size: 16px;
+      padding-bottom: var(--space-2);
+      margin-bottom: var(--space-2);
+      border-bottom: 2px solid var(--border-subtle);
+    }
+    .gal h2 code { color: var(--primary-600); font-size: 14px; }
+    .gal .sig { color: var(--text-muted); font-size: 12px; margin-bottom: var(--space-4); font-family: var(--font-mono); }
+    .gal h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: var(--space-4) 0 var(--space-2); }
+    .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); }
+    .panel { padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+    .toc { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-7); }
+    .toc a {
+      padding: var(--space-1) var(--space-3);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-full);
+      background: var(--bg-surface);
+      font-size: 12px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="gal">
+    <div class="gal-banner">Wireframe prototype — component gallery. Canned data, no backend.</div>
+
+    <h1>Component inventory</h1>
+    <p class="lede">
+      The 12 components every wireframe screen is built from, each shown in every state it supports.
+      This page <em>is</em> the component inventory Sprint 3 asks for. Colour comes exclusively from
+      <code>assets/tokens.css</code>; the markup comes from <code>assets/components.js</code>, written in the
+      same style as <code>frontend/js/components.js</code> so it ports into the app cheaply in Sprints 4–8.
+    </p>
+
+    <nav class="toc" id="toc"></nav>
+
+    <section id="c-statusBadge">
+      <h2><code>WF.statusBadge</code> — status badge</h2>
+      <div class="sig">WF.statusBadge(status, label?)</div>
+      <h3>All 17 canonical promotion states (PRD §9.8)</h3>
+      <div class="row" id="demo-promotion-states"></div>
+      <h3>Job and step statuses</h3>
+      <div class="row" id="demo-job-states"></div>
+      <h3>Inventory and connectivity statuses</h3>
+      <div class="row" id="demo-inventory-states"></div>
+      <h3>Custom label, and a null value</h3>
+      <div class="row" id="demo-badge-edge"></div>
+    </section>
+
+    <section id="c-severityChip">
+      <h2><code>WF.severityChip</code> — severity chip</h2>
+      <div class="sig">WF.severityChip(severity) — critical | warning | info | resolved</div>
+      <div class="row" id="demo-severities"></div>
+      <h3>The 9 drift types at their fixed severities</h3>
+      <div id="demo-drift-types"></div>
+    </section>
+
+    <section id="c-confidenceBadge">
+      <h2><code>WF.confidenceBadge</code> — traffic-path confidence</h2>
+      <div class="sig">WF.confidenceBadge(level) — high | medium | low</div>
+      <div class="row" id="demo-confidence"></div>
+    </section>
+
+    <section id="c-table">
+      <h2><code>WF.table</code> — data table</h2>
+      <div class="sig">WF.table({columns, rows, emptyMessage, rowHref?}) — columns are {key, label, render?, width?}</div>
+      <h3>Populated</h3>
+      <div id="demo-table"></div>
+      <h3>Empty (renders the empty state)</h3>
+      <div id="demo-table-empty"></div>
+    </section>
+
+    <section id="c-card">
+      <h2><code>WF.card</code> — dashboard stat tile</h2>
+      <div class="sig">WF.card({title, value, subtitle, badge?, icon?, tone?})</div>
+      <div class="grid-3" id="demo-cards"></div>
+    </section>
+
+    <section id="c-alert">
+      <h2><code>WF.alert</code> — alert banner</h2>
+      <div class="sig">WF.alert(message, type, dismissible?) — info | success | warning | danger</div>
+      <div id="demo-alerts"></div>
+    </section>
+
+    <section id="c-stepTimeline">
+      <h2><code>WF.stepTimeline</code> — vertical step timeline</h2>
+      <div class="sig">WF.stepTimeline([{name, label, status, detail?}]) — pending | running | completed | failed | skipped</div>
+      <div class="panel" id="demo-timeline"></div>
+    </section>
+
+    <section id="c-emptyState">
+      <h2><code>WF.emptyState</code> — empty state</h2>
+      <div class="sig">WF.emptyState({icon, title, message, actionLabel?})</div>
+      <div class="panel" id="demo-empty"></div>
+    </section>
+
+    <section id="c-modal">
+      <h2><code>WF.modal</code> — modal dialog</h2>
+      <div class="sig">WF.modal({id, title, body, confirmLabel, danger?}) · WF.openModal(id) · WF.closeModal(id)</div>
+      <div class="row">
+        <button type="button" class="wf-btn wf-btn-primary" onclick="WF.openModal('demo-modal-confirm')">Open standard modal</button>
+        <button type="button" class="wf-btn wf-btn-danger" onclick="WF.openModal('demo-modal-danger')">Open destructive modal</button>
+      </div>
+      <h3>Closed by default — both modals are in the DOM right now, hidden</h3>
+      <div id="demo-modals"></div>
+      <h3>Rendered open, inline, so the closed and open states are visible side by side</h3>
+      <div class="panel" id="demo-modal-static"></div>
+    </section>
+
+    <section id="c-filterBar">
+      <h2><code>WF.filterBar</code> — filter bar</h2>
+      <div class="sig">WF.filterBar([{id, label, type:'select'|'text', options?, value?}])</div>
+      <div id="demo-filters"></div>
+    </section>
+
+    <section id="c-annotation">
+      <h2><code>WF.annotation</code> — wireframe annotation</h2>
+      <div class="sig">WF.annotation(html) — uses the --anno-* tokens, deliberately unlike any status colour</div>
+      <div id="demo-anno"></div>
+    </section>
+
+    <section id="c-breadcrumb">
+      <h2><code>WF.breadcrumb</code> — breadcrumb</h2>
+      <div class="sig">WF.breadcrumb([{label, href?}]) — the last item is always the current page</div>
+      <div id="demo-crumbs"></div>
+    </section>
+  </div>
+
+  <script src="assets/components.js"></script>
+  <script>
+    /* Plain-language descriptions for the drift table below. */
+    const DRIFT_MEANING = {
+      prod_on_dev_alb: 'A production domain resolves to the development ALB',
+      prod_on_dev_ec2: 'A production site is served from a development EC2 instance',
+      prod_on_dev_rds: 'A production site reads a development RDS instance',
+      dev_on_prod: 'A development domain is routed through production infrastructure',
+      no_alb_rule: 'A known domain has no matching listener rule on any ALB',
+      unhealthy_target: 'The target group backing a domain reports an unhealthy target',
+      cert_missing: 'No attached ACM certificate covers this domain',
+      dns_mismatch: 'The DNS record does not point at the ALB the inventory expects',
+      stale_evidence: 'The evidence behind this path is older than the freshness window',
+    };
+
+    (function () {
+      'use strict';
+      const $ = function (id) { return document.getElementById(id); };
+      const set = function (id, html) { const el = $(id); if (el) el.innerHTML = html; };
+
+      /* ---- table of contents ---- */
+      set('toc', Array.prototype.map.call(document.querySelectorAll('section[id]'), function (s) {
+        return '<a href="' + '#' + s.id + '">' + s.querySelector('h2 code').textContent + '</a>';
+      }).join(''));
+
+      /* ---- 1. statusBadge: every state ---- */
+      set('demo-promotion-states', WF.PROMOTION_STATES.map(function (s) {
+        return WF.statusBadge(s);
+      }).join(''));
+
+      set('demo-job-states', ['pending', 'queued', 'running', 'completed', 'failed', 'cancelled', 'skipped']
+        .map(function (s) { return WF.statusBadge(s); }).join(''));
+
+      set('demo-inventory-states', ['online', 'offline', 'absent', 'stale', 'proposed', 'confirmed', 'unknown',
+        'healthy', 'unhealthy', 'hardened', 'legacy', 'expired']
+        .map(function (s) { return WF.statusBadge(s); }).join(''));
+
+      set('demo-badge-edge',
+        WF.statusBadge('awaiting_external_dns', 'Waiting on campus DNS') +
+        WF.statusBadge(null) +
+        WF.statusBadge('some_status_nobody_registered'));
+
+      /* ---- 2. severityChip ---- */
+      set('demo-severities', WF.SEVERITIES.map(function (s) { return WF.severityChip(s); }).join(''));
+
+      set('demo-drift-types', WF.table({
+        columns: [
+          { key: 'type', label: 'Drift type', width: '30%', render: function (v) { return '<code>' + v + '</code>'; } },
+          { key: 'severity', label: 'Severity', width: '16%', render: function (v) { return WF.severityChip(v); } },
+          { key: 'meaning', label: 'Meaning' },
+        ],
+        rows: Object.keys(WF.DRIFT_TYPES).map(function (t) {
+          return { type: t, severity: WF.DRIFT_TYPES[t], meaning: DRIFT_MEANING[t] };
+        }),
+      }));
+
+      /* ---- 3. confidenceBadge ---- */
+      set('demo-confidence', WF.CONFIDENCE_LEVELS.map(function (l) {
+        return WF.confidenceBadge(l);
+      }).join('') + WF.confidenceBadge(undefined));
+
+      /* ---- 4. table ---- */
+      set('demo-table', WF.table({
+        columns: [
+          { key: 'instance_id', label: 'Instance', width: '20%', render: function (v) { return '<code>' + v + '</code>'; } },
+          { key: 'name', label: 'Name tag' },
+          { key: 'role', label: 'Intended role', render: function (v) { return WF.statusBadge(v); } },
+          { key: 'ssm', label: 'SSM', render: function (v) { return WF.statusBadge(v); } },
+          { key: 'sites', label: 'Sites' },
+        ],
+        rows: [
+          { instance_id: 'i-0a3f8c21d9b7e4c5', name: 'wp-prod-shared-01', role: 'prod', ssm: 'online', sites: 50 },
+          { instance_id: 'i-0b7e2d54a1c93f60', name: 'wp-dev-shared-01', role: 'dev', ssm: 'online', sites: 6 },
+          { instance_id: 'i-04c19a7be6d2508f', name: 'wp-dev-shared-02', role: 'dev', ssm: 'offline', sites: 7 },
+          { instance_id: 'i-09fd3b8e5c71a204', name: 'wp-prod-dedicated-a', role: 'prod', ssm: 'online', sites: 1 },
+          { instance_id: 'i-02e64c9f18d3b5a7', name: 'legacy-unknown-tagged', role: 'unknown', ssm: 'stale', sites: null },
+        ],
+      }));
+
+      set('demo-table-empty', WF.table({
+        columns: [{ key: 'a', label: 'Column A' }, { key: 'b', label: 'Column B' }],
+        rows: [],
+        emptyMessage: 'No instances discovered yet',
+      }));
+
+      /* ---- 5. card ---- */
+      set('demo-cards',
+        WF.card({ title: 'WordPress sites', value: '65', subtitle: 'across 5 EC2 instances', icon: 'globe' }) +
+        WF.card({ title: 'SSM coverage', value: '4 of 5', subtitle: 'one instance not reporting', icon: 'server', tone: 'warning' }) +
+        WF.card({ title: 'Critical drift', value: '3', subtitle: 'production domains on dev infrastructure', tone: 'critical', badge: { status: 'failed', label: 'Action needed' } }) +
+        WF.card({ title: 'Prod ALB', value: 'Healthy', subtitle: '12 of 12 targets passing', tone: 'success', badge: { status: 'online' } }));
+
+      /* ---- 6. alert ---- */
+      set('demo-alerts',
+        WF.alert('Infrastructure discovery finished 4 minutes ago. Inventory is current.', 'info') +
+        WF.alert('Workspace configuration saved. Account 123456789012 · us-west-2 is now the hard boundary for every AWS call.', 'success') +
+        WF.alert('This run completed with permission gaps. 2 IAM actions were denied and have been recorded against the job.', 'warning') +
+        WF.alert('3 production domains resolve to the development ALB. Traffic is being served from dev infrastructure right now.', 'danger', false));
+
+      /* ---- 7. stepTimeline: all five statuses ---- */
+      set('demo-timeline', WF.stepTimeline([
+        { name: 'lock_source', label: 'Lock source site', status: 'completed', detail: 'Source placed in maintenance mode at 14:02:11 UTC' },
+        { name: 'verify_scan', label: 'Verify scan freshness', status: 'completed', detail: 'Scan 4 days old, within the 7-day window' },
+        { name: 'validate_target', label: 'Validate target', status: 'completed' },
+        { name: 'backup_target_files', label: 'Back up target files', status: 'running', detail: '1.8 GB of 3.1 GB copied to s3://ucsdh-wpfleet-backups/' },
+        { name: 'backup_target_db', label: 'Back up target database', status: 'pending' },
+        { name: 'activate', label: 'Activate', status: 'skipped', detail: 'Dry run — no mutating step is executed' },
+        { name: 'post_activation_check', label: 'Post-activation check', status: 'failed', detail: 'HTTP 502 from the production hostname after 3 attempts' },
+      ]));
+
+      /* ---- 8. emptyState ---- */
+      set('demo-empty', WF.emptyState({
+        icon: 'server',
+        title: 'No EC2 instances discovered yet',
+        message: 'Run infrastructure discovery to build the inventory. Discovery is read-only and never deletes anything.',
+        actionLabel: 'Run Infrastructure Discovery',
+      }));
+
+      /* ---- 9. modal: closed by default, plus a statically open one ---- */
+      set('demo-modals',
+        WF.modal({
+          id: 'demo-modal-confirm',
+          title: 'Confirm classification',
+          confirmLabel: 'Confirm',
+          body: '<p>Mark <code>i-0b7e2d54a1c93f60</code> as <strong>dev</strong> / shared?</p>' +
+                WF.annotation('Confirmed values are operator-owned. A later discovery run proposes changes but never silently overwrites them.'),
+        }) +
+        WF.modal({
+          id: 'demo-modal-danger',
+          title: 'Restore backup — destructive',
+          confirmLabel: 'Restore and overwrite',
+          danger: true,
+          body: '<p>This overwrites the live document root and database of <strong>som-neurology-prod</strong>.</p>' +
+                '<label class="wf-filter-label" for="demo-modal-typed">Type the site slug to continue</label>' +
+                '<input class="wf-input" id="demo-modal-typed" placeholder="som-neurology-prod" />',
+        }));
+
+      $('demo-modal-static').innerHTML =
+        '<div class="wf-modal" role="group" aria-label="Modal, rendered open for the gallery">' +
+          '<div class="wf-modal-head"><h3 class="wf-modal-title">Resolve drift finding</h3>' +
+            '<button type="button" class="wf-modal-x">' + WF.icon('x', 16) + '</button></div>' +
+          '<div class="wf-modal-body"><p>A resolution reason is required and is written to the audit log.</p>' +
+            '<label class="wf-filter-label" for="demo-reason">Reason</label>' +
+            '<textarea class="wf-input" id="demo-reason" placeholder="Why is this no longer drift?"></textarea></div>' +
+          '<div class="wf-modal-foot"><button type="button" class="wf-btn wf-btn-secondary">Cancel</button>' +
+            '<button type="button" class="wf-btn wf-btn-primary">Resolve</button></div>' +
+        '</div>';
+
+      /* ---- 10. filterBar ---- */
+      set('demo-filters', WF.filterBar([
+        { id: 'gal-f-env', label: 'Environment', type: 'select', options: ['all', 'dev', 'prod'] },
+        { id: 'gal-f-instance', label: 'Instance', type: 'select', value: 'i-0b7e2d54a1c93f60', options: [
+          { value: 'all', label: 'All instances' },
+          { value: 'i-0b7e2d54a1c93f60', label: 'wp-dev-shared-01' },
+          { value: 'i-04c19a7be6d2508f', label: 'wp-dev-shared-02' },
+        ] },
+        { id: 'gal-f-confirmed', label: 'Confirmation', type: 'select', options: ['all', 'confirmed', 'proposed'] },
+        { id: 'gal-f-q', label: 'Search', type: 'text', placeholder: 'site slug or domain' },
+      ]));
+
+      /* ---- 11. annotation ---- */
+      set('demo-anno',
+        WF.annotation('Discovery <strong>proposes</strong>, the operator <strong>confirms</strong>. This is the rule the whole inventory model rests on.') +
+        WF.annotation('Panel deferred per PRD §18.1 — new-site provisioning is a post-launch fast-follow and is not built in this release.'));
+
+      /* ---- 12. breadcrumb ---- */
+      set('demo-crumbs',
+        WF.breadcrumb([{ label: 'WPFleet', href: 'index.html' }, { label: 'Dashboard' }]) +
+        WF.breadcrumb([{ label: 'WPFleet', href: 'index.html' },
+                       { label: 'Sites', href: 'screens/sites.html' },
+                       { label: 'som-neurology-prod' }]));
+    }());
+  </script>
+</body>
+</html>

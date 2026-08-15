@@ -1,0 +1,476 @@
+/* ==========================================================================
+   WPFleet Wireframe Prototype — Component Styles
+   --------------------------------------------------------------------------
+   Styling for the 12 components in assets/components.js.
+
+   HARD RULE: every colour in this file comes from a token in tokens.css.
+   There is not a single literal colour value below — that is verified
+   mechanically by check_wireframes.py and by the T2 grep.
+
+   Created by: Sprint 3 / T2.  Read-only for T4-T14.
+   ========================================================================== */
+
+/* --- Base ---------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--primary-600); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, .wf-mono { font-family: var(--font-mono); font-size: 12px; }
+.wf-muted { color: var(--text-muted); }
+.wf-icon { flex: none; vertical-align: middle; }
+
+/* --- Buttons (shared chrome, used by several components) ----------------- */
+
+.wf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background var(--transition-speed), border-color var(--transition-speed);
+}
+.wf-btn:hover { background: var(--bg-surface-hover); }
+.wf-btn:focus-visible { outline: 3px solid var(--primary-focus); outline-offset: 1px; }
+.wf-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.wf-btn-primary {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: var(--text-inverse);
+}
+.wf-btn-primary:hover:not(:disabled) { background: var(--primary-700); border-color: var(--primary-700); }
+
+.wf-btn-secondary { background: var(--bg-surface-alt); }
+
+.wf-btn-danger {
+  background: var(--status-danger-dot);
+  border-color: var(--status-danger-dot);
+  color: var(--text-inverse);
+}
+.wf-btn-danger:hover:not(:disabled) { background: var(--status-danger-text); border-color: var(--status-danger-text); }
+
+.wf-btn-ghost { background: transparent; border-color: transparent; color: var(--primary-600); }
+.wf-btn-ghost:hover { background: var(--bg-surface-alt); }
+
+.wf-btn-sm { padding: var(--space-1) var(--space-3); font-size: 12px; }
+
+/* --- 1. statusBadge ------------------------------------------------------ */
+
+.wf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-3);
+  border: 1px solid var(--status-neutral-border);
+  border-radius: var(--radius-full);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+.wf-dot {
+  width: 6px; height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--status-neutral-dot);
+  flex: none;
+}
+
+.wf-badge-success { background: var(--status-success-bg); color: var(--status-success-text); border-color: var(--status-success-border); }
+.wf-badge-success .wf-dot { background: var(--status-success-dot); }
+
+.wf-badge-warning { background: var(--status-warning-bg); color: var(--status-warning-text); border-color: var(--status-warning-border); }
+.wf-badge-warning .wf-dot { background: var(--status-warning-dot); }
+
+.wf-badge-danger { background: var(--status-danger-bg); color: var(--status-danger-text); border-color: var(--status-danger-border); }
+.wf-badge-danger .wf-dot { background: var(--status-danger-dot); }
+
+.wf-badge-info { background: var(--status-info-bg); color: var(--status-info-text); border-color: var(--status-info-border); }
+.wf-badge-info .wf-dot { background: var(--status-info-dot); }
+
+.wf-badge-neutral { background: var(--status-neutral-bg); color: var(--status-neutral-text); border-color: var(--status-neutral-border); }
+
+.wf-dot-pulse { animation: wf-pulse 1.4s ease-in-out infinite; }
+@keyframes wf-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.6); opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-dot-pulse, .wf-step-pulse { animation: none; }
+}
+
+/* --- 2. severityChip ----------------------------------------------------- */
+
+.wf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 1px var(--space-3);
+  border: 1px solid var(--severity-info-border);
+  border-radius: var(--radius-sm);
+  background: var(--severity-info-bg);
+  color: var(--severity-info-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wf-sev-critical { background: var(--severity-critical-bg); color: var(--severity-critical-text); border-color: var(--severity-critical-border); }
+.wf-sev-critical .wf-dot { background: var(--severity-critical-dot); }
+
+.wf-sev-warning { background: var(--severity-warning-bg); color: var(--severity-warning-text); border-color: var(--severity-warning-border); }
+.wf-sev-warning .wf-dot { background: var(--severity-warning-dot); }
+
+.wf-sev-info { background: var(--severity-info-bg); color: var(--severity-info-text); border-color: var(--severity-info-border); }
+.wf-sev-info .wf-dot { background: var(--severity-info-dot); }
+
+.wf-sev-resolved { background: var(--severity-resolved-bg); color: var(--severity-resolved-text); border-color: var(--severity-resolved-border); }
+.wf-sev-resolved .wf-dot { background: var(--severity-resolved-dot); }
+
+/* --- 3. confidenceBadge -------------------------------------------------- */
+
+.wf-conf {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 1px var(--space-3);
+  border: 1px solid var(--confidence-low-border);
+  border-radius: var(--radius-sm);
+  background: var(--confidence-low-bg);
+  color: var(--confidence-low-text);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: help;
+}
+.wf-conf-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 10px; }
+.wf-conf-bars i { width: 3px; background: currentColor; opacity: 0.25; border-radius: 1px; }
+.wf-conf-bars i:nth-child(1) { height: 4px; }
+.wf-conf-bars i:nth-child(2) { height: 7px; }
+.wf-conf-bars i:nth-child(3) { height: 10px; }
+
+.wf-conf-high { background: var(--confidence-high-bg); color: var(--confidence-high-text); border-color: var(--confidence-high-border); }
+.wf-conf-high .wf-conf-bars i { opacity: 1; }
+
+.wf-conf-medium { background: var(--confidence-medium-bg); color: var(--confidence-medium-text); border-color: var(--confidence-medium-border); }
+.wf-conf-medium .wf-conf-bars i:nth-child(1),
+.wf-conf-medium .wf-conf-bars i:nth-child(2) { opacity: 1; }
+
+.wf-conf-low { background: var(--confidence-low-bg); color: var(--confidence-low-text); border-color: var(--confidence-low-border); }
+.wf-conf-low .wf-conf-bars i:nth-child(1) { opacity: 1; }
+
+/* --- 4. table ------------------------------------------------------------ */
+
+.wf-table-wrap {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-x: auto;
+}
+.wf-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wf-table th {
+  position: sticky;
+  top: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-surface-alt);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wf-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.wf-table tbody tr:last-child td { border-bottom: none; }
+.wf-table tbody tr:hover { background: var(--bg-surface-alt); }
+.wf-row-link { cursor: pointer; }
+.wf-row-link:focus-visible { outline: 2px solid var(--primary-600); outline-offset: -2px; }
+
+/* Rows for inventory that AWS no longer returns. Greyed, never deleted. */
+.wf-table tr.wf-row-absent td { opacity: 0.55; }
+
+/* --- 5. card (stat tile) ------------------------------------------------- */
+
+.wf-stat {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+.wf-stat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.wf-stat-title {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.wf-stat-icon { color: var(--text-muted); display: inline-flex; }
+.wf-stat-value {
+  margin-top: var(--space-2);
+  color: var(--text-primary);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.wf-stat-sub { margin-top: var(--space-1); color: var(--text-muted); font-size: 12px; }
+
+.wf-stat-critical { border-left-color: var(--severity-critical-dot); }
+.wf-stat-warning { border-left-color: var(--severity-warning-dot); }
+.wf-stat-success { border-left-color: var(--status-success-dot); }
+.wf-stat-info { border-left-color: var(--status-info-dot); }
+
+/* --- 6. alert ------------------------------------------------------------ */
+
+.wf-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-md);
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+  font-size: 13px;
+}
+.wf-alert-body { flex: 1; }
+.wf-alert-icon { display: inline-flex; padding-top: 2px; }
+.wf-alert-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+  padding: 0;
+  display: inline-flex;
+}
+.wf-alert-close:hover { opacity: 1; }
+
+.wf-alert-success { background: var(--status-success-bg); color: var(--status-success-text); border-color: var(--status-success-border); }
+.wf-alert-warning { background: var(--status-warning-bg); color: var(--status-warning-text); border-color: var(--status-warning-border); }
+.wf-alert-danger { background: var(--status-danger-bg); color: var(--status-danger-text); border-color: var(--status-danger-border); }
+
+/* --- 7. stepTimeline ----------------------------------------------------- */
+
+.wf-timeline { list-style: none; margin: 0; padding: 0; }
+.wf-step { position: relative; display: flex; gap: var(--space-4); padding: 0 0 var(--space-4) 0; }
+/* The connecting rail, drawn between markers. */
+.wf-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 24px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-subtle);
+}
+.wf-step-marker {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+}
+.wf-step-body { flex: 1; min-width: 0; }
+.wf-step-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.wf-step-index { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 16px; }
+.wf-step-label { font-weight: 600; }
+.wf-step-name { color: var(--text-muted); }
+.wf-step-detail { margin-top: var(--space-1); color: var(--text-secondary); font-size: 12px; }
+
+.wf-step-completed .wf-step-marker { border-color: var(--status-success-dot); background: var(--status-success-bg); color: var(--status-success-text); }
+.wf-step-completed:not(:last-child)::before { background: var(--status-success-dot); }
+.wf-step-failed .wf-step-marker { border-color: var(--status-danger-dot); background: var(--status-danger-bg); color: var(--status-danger-text); }
+.wf-step-running .wf-step-marker { border-color: var(--status-info-dot); background: var(--status-info-bg); }
+.wf-step-skipped .wf-step-marker { border-style: dashed; }
+.wf-step-skipped .wf-step-label, .wf-step-skipped .wf-step-name { color: var(--text-muted); }
+.wf-step-pending .wf-step-marker { border-color: var(--border-strong); }
+
+.wf-step-pulse {
+  width: 8px; height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--status-info-dot);
+  animation: wf-pulse 1.4s ease-in-out infinite;
+}
+
+/* --- 8. emptyState ------------------------------------------------------- */
+
+.wf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+}
+.wf-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px; height: 56px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  margin-bottom: var(--space-2);
+}
+.wf-empty-title { color: var(--text-primary); font-size: 15px; font-weight: 600; }
+.wf-empty-msg { color: var(--text-muted); font-size: 13px; max-width: 44ch; }
+.wf-empty .wf-btn { margin-top: var(--space-3); }
+
+/* --- 9. modal ------------------------------------------------------------ */
+
+.wf-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: var(--bg-sidebar);
+  background: color-mix(in srgb, var(--bg-sidebar) 55%, transparent);
+}
+.wf-modal-backdrop[hidden] { display: none; }
+.wf-modal {
+  width: min(620px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-modal);
+}
+.wf-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.wf-modal-title { font-size: 16px; font-weight: 700; }
+.wf-modal-x {
+  border: none; background: transparent; color: var(--text-muted);
+  cursor: pointer; display: inline-flex; padding: var(--space-1);
+}
+.wf-modal-x:hover { color: var(--text-primary); }
+.wf-modal-body { padding: var(--space-5); overflow-y: auto; }
+.wf-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface-alt);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* --- 10. filterBar ------------------------------------------------------- */
+
+.wf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.wf-filter { display: flex; flex-direction: column; gap: var(--space-1); min-width: 160px; }
+.wf-filter-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.wf-input {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  width: 100%;
+}
+.wf-input:focus-visible { outline: 3px solid var(--primary-focus); outline-offset: 0; border-color: var(--primary-600); }
+textarea.wf-input { min-height: 84px; font-family: var(--font-mono); font-size: 12px; }
+
+/* --- 11. annotation ------------------------------------------------------ */
+
+.wf-anno {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--anno-border);
+  border-left: 4px solid var(--anno-accent);
+  border-radius: var(--radius-sm);
+  background: var(--anno-bg);
+  color: var(--anno-text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.wf-anno-tag {
+  flex: none;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--anno-accent);
+  border-radius: var(--radius-sm);
+  color: var(--anno-accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wf-anno-text { flex: 1; }
+.wf-anno-text code { background: transparent; color: inherit; font-weight: 600; }
+
+/* --- 12. breadcrumb ------------------------------------------------------ */
+
+.wf-crumbs { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; flex-wrap: wrap; }
+.wf-crumb { color: var(--text-muted); }
+.wf-crumb-sep { color: var(--text-muted); opacity: 0.6; }
+.wf-crumb-current { color: var(--text-secondary); font-weight: 600; }
+a.wf-crumb:hover { color: var(--primary-600); }
