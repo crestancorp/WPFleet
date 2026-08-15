@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Job Engine</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .attention {
+      border: 2px solid var(--severity-critical-border);
+      border-left: 8px solid var(--severity-critical-dot);
+      border-radius: var(--radius-md);
+      background: var(--severity-critical-bg);
+      color: var(--severity-critical-text);
+      padding: var(--space-5);
+      margin-bottom: var(--space-5);
+    }
+    .attention .wf-table-wrap { background: var(--bg-surface); }
+    .heartbeat { font-family: var(--font-mono); font-size: 11.5px; }
+    .heartbeat.is-stale { color: var(--status-danger-text); font-weight: 700; }
+    .expand-btn { background: none; border: none; cursor: pointer; color: var(--primary-600); font: inherit; font-size: 12px; padding: 0; }
+    .steps-drawer { padding: var(--space-4); background: var(--bg-surface-alt); }
+    .recovered {
+      display: inline-flex; align-items: center; gap: var(--space-2);
+      font-size: 11px; color: var(--status-warning-text);
+    }
+  </style>
+</head>
+<body data-screen="jobs">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    const JOBS = [
+      { id: 'JOB-3392', type: 'discovery.infrastructure', status: 'pending', by: 'aq-operator',
+        created: '2026-08-15T14:31:52+00:00', duration: '—', heartbeat: null, stale: false,
+        note: 'Queued. POST returned 202; the runner has not claimed it yet.',
+        steps: [
+          { name: 'enumerate_ec2', label: 'Enumerate EC2', status: 'pending' },
+          { name: 'enumerate_ssm', label: 'Enumerate SSM inventory', status: 'pending' },
+          { name: 'enumerate_albs', label: 'Enumerate ALBs, listeners, rules, target health', status: 'pending' },
+          { name: 'enumerate_rds', label: 'Enumerate RDS', status: 'pending' },
+          { name: 'reconcile', label: 'Reconcile against stored inventory', status: 'pending' },
+        ] },
+
+      { id: 'PP-2026-0042', type: 'promotion.execute', status: 'running', by: 'aq-operator',
+        created: '2026-08-15T14:01:00+00:00', duration: '28m 41s', heartbeat: '4s ago', stale: false,
+        note: 'prod_to_dev sync, step 4 of 17.',
+        steps: [
+          { name: 'lock_source', label: 'Lock source site', status: 'completed' },
+          { name: 'verify_scan', label: 'Verify scan freshness', status: 'skipped', detail: 'prod_to_dev requires no scan' },
+          { name: 'validate_target', label: 'Validate target', status: 'completed' },
+          { name: 'backup_target_files', label: 'Back up target files', status: 'running', detail: '1.8 GB of 3.1 GB' },
+        ] },
+
+      { id: 'JOB-3391', type: 'promotion.execute', status: 'failed', by: 'aq-operator',
+        created: '2026-08-15T13:41:02+00:00', duration: '17m 09s', heartbeat: '31m ago', stale: true,
+        note: 'post_activation_check returned HTTP 502 after 3 attempts. Plan PP-2026-0041 is now rollback_required.',
+        attention: true,
+        steps: [
+          { name: 'activate', label: 'Activate', status: 'completed' },
+          { name: 'reload_services', label: 'Reload services', status: 'completed' },
+          { name: 'post_activation_check', label: 'Post-activation check', status: 'failed',
+            detail: 'HTTP 502 from the target vhost on attempts 1, 2 and 3 (5s, 15s, 45s backoff)' },
+        ] },
+
+      { id: 'JOB-3390', type: 'discovery.infrastructure', status: 'completed', by: 'aq-operator',
+        created: '2026-08-15T14:26:40+00:00', duration: '1m 23s', heartbeat: '—', stale: false,
+        note: 'Completed with 2 permission gaps recorded.', gaps: true,
+        steps: [
+          { name: 'enumerate_ec2', label: 'Enumerate EC2', status: 'completed', detail: '5 instances, 1 marked absent' },
+          { name: 'enumerate_ssm', label: 'Enumerate SSM inventory', status: 'completed', detail: '4 of 5 reporting' },
+          { name: 'enumerate_albs', label: 'Enumerate ALBs', status: 'completed',
+            detail: '2 ALBs, 38 rules. DescribeListenerCertificates denied — certificate coverage not evaluated' },
+          { name: 'enumerate_rds', label: 'Enumerate RDS', status: 'completed', detail: '2 instances' },
+          { name: 'reconcile', label: 'Reconcile against stored inventory', status: 'completed',
+            detail: '3 changes proposed, 0 confirmed values overwritten' },
+        ] },
+
+      { id: 'JOB-3387', type: 'scan.run', status: 'failed', by: 'aq-operator',
+        created: '2026-08-15T11:20:44+00:00', duration: '10m 00s', heartbeat: '3h 12m ago', stale: true,
+        note: 'SSM command timed out after 600s on wp-dev-shared-02.', attention: true,
+        steps: [
+          { name: 'send_command', label: 'Send SSM command', status: 'completed' },
+          { name: 'poll_command', label: 'Poll for completion', status: 'failed', detail: 'Timed out after 600s; SSM invocation left in InProgress' },
+        ] },
+
+      { id: 'JOB-3384', type: 'promotion.execute', status: 'failed', by: 'aq-operator',
+        created: '2026-08-15T06:02:18+00:00', duration: '4m 51s', heartbeat: '—', stale: false,
+        note: 'Server restarted during job execution', recovered: true,
+        steps: [
+          { name: 'package_source', label: 'Package source files', status: 'completed' },
+          { name: 'export_source_db', label: 'Export source database', status: 'failed',
+            detail: 'Server restarted during job execution' },
+        ] },
+
+      { id: 'JOB-3380', type: 'backup.create', status: 'completed', by: 'aq-operator',
+        created: '2026-08-15T02:00:11+00:00', duration: '11m 29s', heartbeat: '—', stale: false,
+        note: 'BK-2026-0912 written and checksum-verified.',
+        steps: [
+          { name: 'backup_files', label: 'Archive document root', status: 'completed', detail: '2.71 GB' },
+          { name: 'backup_db', label: 'Dump database', status: 'completed', detail: '412 MB' },
+          { name: 'upload_s3', label: 'Upload to S3', status: 'completed', detail: '3.14 GB, checksum verified' },
+        ] },
+    ];
+
+    const GAPS = [
+      { job: 'JOB-3390', service: 'elasticloadbalancing', action: 'DescribeListenerCertificates',
+        error_code: 'AccessDenied', resource: 'arn:aws:elasticloadbalancing:us-west-2:123456789012:listener/app/ucsdh-prod-alb/8c21d9b7e4c50a3f/*',
+        cost: 'cert_missing drift cannot be detected' },
+      { job: 'JOB-3390', service: 'route53', action: 'ListResourceRecordSets',
+        error_code: 'AccessDenied', resource: 'arn:aws:route53:::hostedzone/Z3PROD9QIAWSEDU',
+        cost: 'DNS-layer evidence for that zone is inferred, not observed' },
+    ];
+
+    const GAP_POLICY = [
+      '{',
+      '  "Version": "2012-10-17",',
+      '  "Statement": [{',
+      '    "Sid": "WPFleetRecordedGaps",',
+      '    "Effect": "Allow",',
+      '    "Action": [',
+      '      "elasticloadbalancing:DescribeListenerCertificates",',
+      '      "route53:ListResourceRecordSets"',
+      '    ],',
+      '    "Resource": "*"',
+      '  }]',
+      '}',
+    ].join('\n');
+
+    let expanded = {};
+    let statusFilter = 'all';
+
+    function jobTable(rows, tableId) {
+      let html = WF.table({
+        id: tableId,
+        columns: [
+          { key: 'id', label: 'Job ID', width: '11%', render: function (v) { return '<code>' + v + '</code>'; } },
+          { key: 'type', label: 'Type', width: '15%', render: function (v) { return '<code>' + v + '</code>'; } },
+          { key: 'status', label: 'Status', render: function (v, r) {
+            return WF.statusBadge(v) +
+              (r.recovered ? '<div class="recovered">' + WF.icon('alert', 11) + 'recovered on restart</div>' : '');
+          } },
+          { key: 'by', label: 'Initiated by', width: '11%' },
+          { key: 'created', label: 'Created (UTC)', width: '15%', render: function (v) { return '<code>' + v + '</code>'; } },
+          { key: 'duration', label: 'Duration' },
+          { key: 'heartbeat', label: 'Heartbeat age', render: function (v, r) {
+            if (!v) return '<span class="wf-muted">—</span>';
+            return '<span class="heartbeat' + (r.stale ? ' is-stale' : '') + '">' + v + '</span>';
+          } },
+          { key: 'note', label: 'Detail' },
+          { key: 'expand', label: 'Steps', width: '8%', render: function (v, r) {
+            return '<button type="button" class="expand-btn" data-expand="' + r.id + '">' +
+              (expanded[r.id] ? '▾ hide' : '▸ show (' + r.steps.length + ')') + '</button>';
+          } },
+        ],
+        rows: rows,
+        emptyMessage: 'No jobs match this filter',
+      });
+
+      /* Inject a step drawer immediately after each expanded row. */
+      rows.forEach(function (r) {
+        if (!expanded[r.id]) return;
+        html = html.replace(
+          new RegExp('(<tr data-row="' + rows.indexOf(r) + '".*?</tr>)'),
+          '$1<tr class="steps-row"><td colspan="9"><div class="steps-drawer">' +
+            WF.stepTimeline(r.steps) + '</div></td></tr>'
+        );
+      });
+      return html;
+    }
+
+    function renderJobs() {
+      const attention = JOBS.filter(function (j) { return j.attention; });
+      const rows = statusFilter === 'all' ? JOBS : JOBS.filter(function (j) { return j.status === statusFilter; });
+
+      return '' +
+        /* --- failures requiring attention --- */
+        '<div class="attention">' +
+          '<div style="font-size:16px; font-weight:800; margin-bottom: var(--space-2)">' +
+            attention.length + ' failures requiring attention</div>' +
+          '<div style="margin-bottom: var(--space-4)">These are not merely failed — they left something in a state ' +
+            'that needs a decision. A promotion that failed after mutations began is not the same as a scan that timed out.</div>' +
+          jobTable(attention, 'attention-table') +
+        '</div>' +
+
+        /* --- filters --- */
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-status', label: 'Status', type: 'select', value: statusFilter,
+              options: ['all', 'pending', 'running', 'completed', 'failed', 'cancelled'] },
+          ]) +
+        '</div>' +
+
+        /* --- all jobs --- */
+        '<div class="wf-section">' +
+          '<div class="wf-section-head"><div>' +
+            '<div class="wf-section-title">Current and historical jobs</div>' +
+            '<div class="wf-section-sub">' + rows.length + ' of ' + JOBS.length + ' shown. ' +
+              'A running job with a stale heartbeat is the signal that a worker died mid-flight.</div></div>' +
+            '<span class="wf-muted" style="font-size:12px">polling every 3 seconds</span>' +
+          '</div>' +
+          jobTable(rows, 'jobs-table') +
+        '</div>' +
+
+        WF.annotation('<code>JOB-3384</code> shows the <strong>restart-recovery</strong> path. When the management ' +
+          'service starts, it looks for jobs left <code>running</code> by a process that is no longer alive and fails ' +
+          'them with the explicit reason <code>Server restarted during job execution</code>. Without that sweep those ' +
+          'jobs would sit in <code>running</code> forever with a heartbeat that never advances, and the "no other active ' +
+          'promotion" precondition would block every future plan on that site.') +
+
+        /* --- permission gaps --- */
+        '<div class="wf-section"><div class="wf-panel">' +
+          '<div class="wf-panel-head">' +
+            '<div><div class="wf-panel-title">Permission gaps recorded on jobs</div>' +
+            '<div class="wf-section-sub">Structured data stored on the job, not a log line — service, action, error ' +
+              'code, resource ARN, and what the gap costs.</div></div>' +
+            '<button type="button" class="wf-btn wf-btn-sm">Copy policy JSON</button>' +
+          '</div>' +
+          WF.table({
+            columns: [
+              { key: 'job', label: 'Job', width: '10%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'service', label: 'Service', width: '16%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'action', label: 'Action', width: '20%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'error_code', label: 'Error', render: function (v) { return WF.statusBadge('failed', v); } },
+              { key: 'resource', label: 'Resource ARN', render: function (v) {
+                return '<div style="font-family: var(--font-mono); font-size: 10.5px; word-break: break-all">' +
+                  WF.escapeHtml(v) + '</div>';
+              } },
+              { key: 'cost', label: 'What this gap costs' },
+            ],
+            rows: GAPS,
+          }) +
+          '<div class="wf-code-block" style="margin-top: var(--space-4)">' + WF.escapeHtml(GAP_POLICY) + '</div>' +
+        '</div></div>' +
+
+        WF.annotation('The gaps are recorded as <strong>data on the job</strong> (<code>permission_gaps_json</code>), ' +
+          'which is why this panel can render a policy that fixes exactly the denials this workspace hit rather than a ' +
+          'generic "grant more IAM" message. The run that produced them <em>completed</em>: <code>JOB-3390</code> is ' +
+          '<code>completed</code>, not <code>failed</code>.') +
+
+        WF.annotation('Every job status shown here is reached through the state-machine transition helper, never by ' +
+          'assignment. That is what makes an impossible transition — <code>completed</code> straight from ' +
+          '<code>pending</code>, or a second <code>running</code> — a rejected operation rather than a silently ' +
+          'corrupt row.');
+    }
+
+    WF.initScreen({
+      active: 'jobs',
+      title: 'Job Engine',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Job Engine' }],
+      actions: '<button type="button" class="wf-btn wf-btn-sm">Refresh</button>',
+      empty: {
+        icon: 'activity',
+        title: 'No jobs have run yet',
+        message: 'Nothing has been queued in this workspace. Discovery, scans, backups and promotions all execute as jobs and will appear here.',
+        actionLabel: 'Run Infrastructure Discovery',
+      },
+      errorDetail: 'GET /api/jobs returned 500. Any running job is unaffected; only this view failed to refresh.',
+      render: renderJobs,
+      afterRender: function (page) {
+        const f = document.getElementById('f-status');
+        if (f) f.addEventListener('change', function () { statusFilter = f.value; WF.setState('default'); });
+        page.querySelectorAll('[data-expand]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            expanded[btn.dataset.expand] = !expanded[btn.dataset.expand];
+            WF.setState('default');
+          });
+        });
+      },
+    });
+  </script>
+</body>
+</html>

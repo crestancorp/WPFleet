@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WPFleet Wireframe — Audit Log</title>
+  <link rel="stylesheet" href="../assets/tokens.css" />
+  <link rel="stylesheet" href="../assets/components.css" />
+  <link rel="stylesheet" href="../assets/shell.css" />
+  <style>
+    .ts { font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+    .ts .off { color: var(--text-muted); }
+    .append-only {
+      display: flex; align-items: center; gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      margin-bottom: var(--space-5);
+      border: 1px solid var(--status-success-border);
+      border-left: 4px solid var(--status-success-dot);
+      border-radius: var(--radius-md);
+      background: var(--status-success-bg);
+      color: var(--status-success-text);
+      font-size: 13px;
+    }
+    .details { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); word-break: break-word; }
+    .ip { font-family: var(--font-mono); font-size: 11.5px; }
+  </style>
+</head>
+<body data-screen="audit">
+
+  <div class="wf-proto-banner">WIREFRAME PROTOTYPE <span>— canned data, no backend</span></div>
+
+  <div id="page"></div>
+
+  <script src="../assets/components.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    // ---- canned data ----
+    // Action names are the real strings the app emits.
+    const ROWS = [
+      { ts: '2026-08-15T14:31:52+00:00', actor: 'aq-operator', action: 'job.completed',
+        rtype: 'job', rid: 'JOB-3390', ip: '132.239.14.208',
+        details: 'discovery.infrastructure completed in 1m23s; permission_gaps=2' },
+
+      { ts: '2026-08-15T14:21:07+00:00', actor: 'aq-operator', action: 'instance.confirm',
+        rtype: 'ec2_instance', rid: 'i-0b7e2d54a1c93f60', ip: '132.239.14.208',
+        details: 'intended_role=dev placement=shared confirmed_by=aq-operator' },
+
+      { ts: '2026-08-15T13:58:11+00:00', actor: 'system', action: 'job.completed',
+        rtype: 'job', rid: 'JOB-3391', ip: '—',
+        details: 'terminal_status=failed reason=post_activation_check HTTP 502' },
+
+      { ts: '2026-08-15T13:44:02+00:00', actor: 'aq-operator', action: 'workspace.config_updated',
+        rtype: 'workspace', rid: 'workspace:1', ip: '132.239.14.208',
+        details: 'dns_zone ucsdhealth.org ownership unknown -> external' },
+
+      { ts: '2026-08-15T13:40:55+00:00', actor: 'aq-operator', action: 'auth.mfa_verify',
+        rtype: 'auth', rid: 'aq-operator', ip: '132.239.14.208', details: 'result=success' },
+
+      { ts: '2026-08-15T13:40:31+00:00', actor: 'aq-operator', action: 'auth.login',
+        rtype: 'auth', rid: 'aq-operator', ip: '132.239.14.208', details: 'mfa_required=true' },
+
+      { ts: '2026-08-15T13:39:58+00:00', actor: 'aq-operator', action: 'auth.login_locked',
+        rtype: 'auth', rid: 'aq-operator', ip: '203.0.113.44',
+        details: 'consecutive_failures=5 locked_until=2026-08-15T13:54:58+00:00' },
+
+      { ts: '2026-08-15T13:39:41+00:00', actor: 'aq-operator', action: 'auth.login_failed',
+        rtype: 'auth', rid: 'aq-operator', ip: '203.0.113.44', details: 'reason=bad_password attempt=5' },
+
+      { ts: '2026-08-15T13:39:12+00:00', actor: 'admn', action: 'auth.login_failed',
+        rtype: 'auth', rid: 'admn', ip: '203.0.113.44', details: 'reason=unknown_user attempt=1' },
+
+      { ts: '2026-08-15T11:02:44+00:00', actor: 'aq-operator', action: 'auth.password_changed',
+        rtype: 'auth', rid: 'aq-operator', ip: '132.239.14.208', details: 'self_service=true' },
+    ];
+
+    const ACTIONS = ['all'].concat(ROWS.map(function (r) { return r.action; })
+      .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort());
+    const ACTORS = ['all'].concat(ROWS.map(function (r) { return r.actor; })
+      .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort());
+    const RTYPES = ['all'].concat(ROWS.map(function (r) { return r.rtype; })
+      .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort());
+
+    let filters = { actor: 'all', action: 'all', rtype: 'all', from: '2026-08-15', to: '2026-08-15' };
+
+    function visible() {
+      return ROWS.filter(function (r) {
+        if (filters.actor !== 'all' && r.actor !== filters.actor) return false;
+        if (filters.action !== 'all' && r.action !== filters.action) return false;
+        if (filters.rtype !== 'all' && r.rtype !== filters.rtype) return false;
+        return true;
+      });
+    }
+
+    function timestamp(v) {
+      const parts = v.split('+');
+      return '<span class="ts">' + parts[0] + '<span class="off">+' + (parts[1] || '00:00') + '</span></span>';
+    }
+
+    function renderAudit() {
+      const rows = visible();
+
+      return '' +
+        '<div class="append-only">' + WF.icon('lock', 18) +
+          '<div><strong>This log is append-only.</strong> There is no edit control and no delete control anywhere on ' +
+          'this screen, and there is no API route that offers one. The only operations are read, filter and export. ' +
+          'A record that can be corrected is not an audit trail.</div>' +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          WF.filterBar([
+            { id: 'f-actor', label: 'Actor', type: 'select', value: filters.actor, options: ACTORS },
+            { id: 'f-action', label: 'Action', type: 'select', value: filters.action, options: ACTIONS },
+            { id: 'f-rtype', label: 'Resource type', type: 'select', value: filters.rtype, options: RTYPES },
+            { id: 'f-from', label: 'From (UTC)', type: 'text', value: filters.from, placeholder: 'YYYY-MM-DD' },
+            { id: 'f-to', label: 'To (UTC)', type: 'text', value: filters.to, placeholder: 'YYYY-MM-DD' },
+          ]) +
+        '</div>' +
+
+        '<div class="wf-section">' +
+          '<div class="wf-section-head">' +
+            '<div><div class="wf-section-title">Audit entries</div>' +
+            '<div class="wf-section-sub">' + rows.length + ' of ' + ROWS.length + ' shown, newest first. ' +
+              'Timestamps are always UTC with an explicit offset.</div></div>' +
+            '<div class="wf-row">' +
+              '<button type="button" class="wf-btn wf-btn-sm" data-open="modal-export-json">Export JSON</button>' +
+              '<button type="button" class="wf-btn wf-btn-sm" data-open="modal-export-csv">Export CSV</button>' +
+            '</div>' +
+          '</div>' +
+          WF.table({
+            columns: [
+              { key: 'ts', label: 'Timestamp (UTC)', width: '16%', render: timestamp },
+              { key: 'actor', label: 'Actor', width: '10%' },
+              { key: 'action', label: 'Action', width: '16%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'rtype', label: 'Resource type', width: '11%' },
+              { key: 'rid', label: 'Resource ID', width: '16%', render: function (v) { return '<code>' + v + '</code>'; } },
+              { key: 'ip', label: 'IP address', width: '11%', render: function (v) {
+                return v === '—' ? '<span class="wf-muted">—</span>' : '<span class="ip">' + v + '</span>';
+              } },
+              { key: 'details', label: 'Details', render: function (v) {
+                return '<div class="details">' + WF.escapeHtml(v) + '</div>';
+              } },
+            ],
+            rows: rows,
+            emptyMessage: 'No audit entries match these filters',
+          }) +
+        '</div>' +
+
+        WF.annotation('<strong>Timestamps are always UTC with an explicit offset</strong> — <code>+00:00</code> is ' +
+          'rendered, never implied, and it survives both the JSON and the CSV export. A naive timestamp in an audit ' +
+          'trail is worse than no timestamp: it looks authoritative and cannot be reconciled against CloudTrail, ALB ' +
+          'access logs or a ticket system.') +
+
+        WF.annotation('<strong>Failed logins are recorded with the attempted username as the actor.</strong> The ' +
+          '<code>admn</code> row above is a typo or a probe, and recording it under the string that was typed rather ' +
+          'than discarding it as "unknown user" is what makes a brute-force sweep across usernames visible in the trail. ' +
+          'Note also the IP: <code>203.0.113.44</code> for the failures versus <code>132.239.14.208</code> for the real ' +
+          'session. The IP comes from <code>X-Forwarded-For</code>, because the app sits behind the production ALB and ' +
+          '<code>request.client.host</code> would be the load balancer for every single row.') +
+
+        WF.annotation('<strong>No credential material ever reaches this table.</strong> No password, no TOTP secret, no ' +
+          'issued token appears in any column, including <code>details</code>. Every job log written here also passes ' +
+          'through the secret-redaction filter first.') +
+
+        WF.modal({
+          id: 'modal-export-json',
+          title: 'Export audit log as JSON',
+          confirmLabel: 'Download JSON',
+          body: '<p>Exports the <strong>' + rows.length + ' currently filtered rows</strong>, not the whole table. ' +
+            'The active filters are included in the export envelope so the file states what it is a view of.</p>' +
+            '<div class="wf-code-block">' + WF.escapeHtml(JSON.stringify({
+              exported_at: '2026-08-15T14:35:02+00:00',
+              filters: filters,
+              count: rows.length,
+              entries: [rows[0] || {}],
+            }, null, 2)) + '</div>' +
+            WF.annotation('Note <code>timestamp</code> keeps its <code>+00:00</code> offset in the export. The export ' +
+              'is generated from the same rows on screen, so what you see is what you get.'),
+        }) +
+
+        WF.modal({
+          id: 'modal-export-csv',
+          title: 'Export audit log as CSV',
+          confirmLabel: 'Download CSV',
+          body: '<p>Same ' + rows.length + ' filtered rows, one header line, RFC 4180 quoting.</p>' +
+            '<div class="wf-code-block">timestamp,actor,action,resource_type,resource_id,ip_address,details\n' +
+            WF.escapeHtml(rows.slice(0, 3).map(function (r) {
+              return [r.ts, r.actor, r.action, r.rtype, r.rid, r.ip, '"' + r.details + '"'].join(',');
+            }).join('\n')) + '\n…</div>',
+        });
+    }
+
+    WF.initScreen({
+      active: 'audit',
+      title: 'Audit Log',
+      breadcrumb: [{ label: 'WPFleet', href: WF.indexHref() }, { label: 'Audit Log' }],
+      empty: {
+        icon: 'file',
+        title: 'No audit entries in this range',
+        message: 'Nothing was recorded between the selected dates. Widen the range — entries are never deleted, so an empty result means nothing happened, not that something was removed.',
+        actionLabel: 'Clear filters',
+      },
+      errorDetail: 'GET /api/audit returned 500. No entry was modified — the log is append-only and this view is read-only.',
+      render: renderAudit,
+      afterRender: function (page) {
+        ['actor', 'action', 'rtype', 'from', 'to'].forEach(function (key) {
+          const el = document.getElementById('f-' + key);
+          if (el) el.addEventListener('change', function () { filters[key] = el.value; WF.setState('default'); });
+        });
+        page.querySelectorAll('[data-open]').forEach(function (btn) {
+          btn.addEventListener('click', function () { WF.openModal(btn.dataset.open); });
+        });
+      },
+    });
+  </script>
+</body>
+</html>
